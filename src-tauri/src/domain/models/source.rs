@@ -11,6 +11,7 @@ pub enum DataSource {
     DeepSeek,
     Copilot,
     Grok,
+    OpenCode,
 }
 
 impl DataSource {
@@ -24,6 +25,7 @@ impl DataSource {
             Self::DeepSeek => "deepseek",
             Self::Copilot => "copilot",
             Self::Grok => "grok",
+            Self::OpenCode => "opencode",
         }
     }
 
@@ -36,6 +38,7 @@ impl DataSource {
             "deepseek" => Self::DeepSeek,
             "copilot" => Self::Copilot,
             "grok" => Self::Grok,
+            "opencode" => Self::OpenCode,
             _ => Self::ChatGpt,
         }
     }

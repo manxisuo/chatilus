@@ -7,6 +7,7 @@ export const KNOWN_DATA_SOURCES = [
   "deepseek",
   "copilot",
   "grok",
+  "opencode",
 ] as const;
 
 export type DataSourceKey = (typeof KNOWN_DATA_SOURCES)[number];
@@ -27,6 +28,8 @@ export function sourceLabel(source?: string | null): string {
       return "Copilot";
     case "grok":
       return "Grok";
+    case "opencode":
+      return "OpenCode";
     case "chatgpt":
       return "ChatGPT";
     default:
@@ -53,6 +56,8 @@ export function sourceAccentColor(source?: string | null): string {
       return "#7a84c4";
     case "grok":
       return "#8a8a8a";
+    case "opencode":
+      return "#3d8bfd";
     default:
       return "#9ca3af";
   }
@@ -76,6 +81,8 @@ export function sourceTagType(
       return "info";
     case "grok":
       return "warning";
+    case "opencode":
+      return "primary";
     case "chatgpt":
       return "info";
     default:

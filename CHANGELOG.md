@@ -2,6 +2,12 @@
 
 本文件记录 Chatilus 的版本变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)。
 
+## [Unreleased]
+
+### 新增
+
+- OpenCode 本地导入器（读取 `~/.local/share/opencode/opencode.db` 的 session / message / part）
+
 ## [0.2.0] - 2026-07-07
 
 ### 新增

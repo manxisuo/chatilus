@@ -26,7 +26,7 @@
 |------|------|
 | ChatGPT | Stable |
 | Cursor、Gemini | Beta |
-| Codex、Copilot、Grok、DeepSeek | Experimental |
+| Codex、Grok、DeepSeek、OpenCode | Experimental |
 
 ## 隐私与数据
 
