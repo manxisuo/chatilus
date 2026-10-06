@@ -214,6 +214,8 @@ function assistantLabel(source?: string | null) {
       return "Copilot";
     case "grok":
       return "Grok";
+    case "grokbot":
+      return "Grok Bot";
     case "opencode":
       return "OpenCode";
     case "mimo":

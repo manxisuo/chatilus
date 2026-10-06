@@ -156,6 +156,7 @@ impl ImporterRegistry {
             "deepseek",
             "copilot",
             "grok",
+            "grokbot",
             "cursor",
             "codex",
             "opencode",
@@ -186,7 +187,8 @@ impl ImporterRegistry {
 pub fn default_importer_registry() -> ImporterRegistry {
     use super::{
         ChatGptImporter, ChatGptV1Importer, CodexImporter, CopilotImporter, CursorImporter,
-        DeepSeekImporter, GeminiImporter, GrokImporter, MimoImporter, OpenCodeImporter,
+        DeepSeekImporter, GeminiImporter, GrokBotImporter, GrokImporter, MimoImporter,
+        OpenCodeImporter,
     };
 
     ImporterRegistry::new(vec![
@@ -196,6 +198,7 @@ pub fn default_importer_registry() -> ImporterRegistry {
         Box::new(MimoImporter::new()),
         Box::new(GeminiImporter::new()),
         Box::new(GrokImporter::new()),
+        Box::new(GrokBotImporter::new()),
         Box::new(DeepSeekImporter::new()),
         Box::new(ChatGptV1Importer::new()),
         Box::new(ChatGptImporter::new()),
@@ -224,6 +227,7 @@ mod tests {
                 "deepseek",
                 "copilot",
                 "grok",
+                "grokbot",
                 "cursor",
                 "codex",
                 "opencode",

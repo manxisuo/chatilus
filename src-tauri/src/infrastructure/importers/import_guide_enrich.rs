@@ -2,6 +2,9 @@ use std::path::PathBuf;
 
 use crate::domain::ports::{ImportGuide, ImportMethodGuide};
 use crate::infrastructure::importers::codex::{default_codex_home, resolve_codex_state_db};
+use crate::infrastructure::importers::grokbot::{
+    default_grokbot_persistence_dir, resolve_grokbot_persistence,
+};
 use crate::infrastructure::importers::mimo::{default_mimo_data_dir, resolve_mimo_db};
 use crate::infrastructure::importers::opencode::{
     default_opencode_data_dir, resolve_opencode_db,
@@ -133,6 +136,19 @@ pub fn enrich_import_guide(mut guide: ImportGuide) -> ImportGuide {
                         );
                     }
                     _ => {}
+                }
+            }
+        }
+        "grokbot" => {
+            let dir = default_grokbot_persistence_dir();
+            let resolved = resolve_grokbot_persistence(&dir);
+            for method in &mut guide.methods {
+                if method.id == "data_dir" {
+                    attach_detected_default(
+                        method,
+                        resolved.clone(),
+                        "检测到本机默认 Grok Bot 数据目录",
+                    );
                 }
             }
         }

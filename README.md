@@ -26,7 +26,7 @@
 |------|------|
 | ChatGPT | Stable |
 | Cursor、Gemini | Beta |
-| Codex、Grok、DeepSeek、OpenCode、MiMo Desktop | Experimental |
+| Codex、Grok、Grok Bot、DeepSeek、OpenCode、MiMo Desktop | Experimental |
 
 ## 隐私与数据
 

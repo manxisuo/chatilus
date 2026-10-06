@@ -13,6 +13,7 @@ describe("dataSource", () => {
     expect(sourceLabel("deepseek")).toBe("DeepSeek");
     expect(sourceLabel("opencode")).toBe("OpenCode");
     expect(sourceLabel("mimo")).toBe("MiMo");
+    expect(sourceLabel("grokbot")).toBe("Grok Bot");
   });
 
   it("falls back for unknown or empty sources", () => {
@@ -38,6 +39,7 @@ describe("dataSource", () => {
     expect(KNOWN_DATA_SOURCES).toContain("cursor");
     expect(KNOWN_DATA_SOURCES).toContain("opencode");
     expect(KNOWN_DATA_SOURCES).toContain("mimo");
+    expect(KNOWN_DATA_SOURCES).toContain("grokbot");
     expect(KNOWN_DATA_SOURCES.length).toBeGreaterThanOrEqual(9);
   });
 });

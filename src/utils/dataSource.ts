@@ -7,6 +7,7 @@ export const KNOWN_DATA_SOURCES = [
   "deepseek",
   "copilot",
   "grok",
+  "grokbot",
   "opencode",
   "mimo",
 ] as const;
@@ -29,6 +30,8 @@ export function sourceLabel(source?: string | null): string {
       return "Copilot";
     case "grok":
       return "Grok";
+    case "grokbot":
+      return "Grok Bot";
     case "opencode":
       return "OpenCode";
     case "mimo":
@@ -59,6 +62,8 @@ export function sourceAccentColor(source?: string | null): string {
       return "#7a84c4";
     case "grok":
       return "#8a8a8a";
+    case "grokbot":
+      return "#5f6f86";
     case "opencode":
       return "#3d8bfd";
     case "mimo":
@@ -86,6 +91,8 @@ export function sourceTagType(
       return "info";
     case "grok":
       return "warning";
+    case "grokbot":
+      return "info";
     case "opencode":
       return "primary";
     case "mimo":
