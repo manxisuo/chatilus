@@ -13,6 +13,7 @@ describe("source id bridge used by UI", () => {
       "deepseek",
       "copilot",
       "grok",
+      "mimo",
     ]) {
       expect(conversationSourceFromId(`${source}::x`)).toBe(source);
       expect(sourceLabel(source)).not.toBe("Unknown");

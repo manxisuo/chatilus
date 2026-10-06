@@ -216,6 +216,8 @@ function assistantLabel(source?: string | null) {
       return "Grok";
     case "opencode":
       return "OpenCode";
+    case "mimo":
+      return "MiMo";
     case "chatgpt":
       return "ChatGPT";
     default:

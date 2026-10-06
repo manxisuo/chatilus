@@ -12,6 +12,7 @@ describe("dataSource", () => {
     expect(sourceLabel("Cursor")).toBe("Cursor");
     expect(sourceLabel("deepseek")).toBe("DeepSeek");
     expect(sourceLabel("opencode")).toBe("OpenCode");
+    expect(sourceLabel("mimo")).toBe("MiMo");
   });
 
   it("falls back for unknown or empty sources", () => {
@@ -36,6 +37,7 @@ describe("dataSource", () => {
     expect(KNOWN_DATA_SOURCES).toContain("chatgpt");
     expect(KNOWN_DATA_SOURCES).toContain("cursor");
     expect(KNOWN_DATA_SOURCES).toContain("opencode");
+    expect(KNOWN_DATA_SOURCES).toContain("mimo");
     expect(KNOWN_DATA_SOURCES.length).toBeGreaterThanOrEqual(9);
   });
 });

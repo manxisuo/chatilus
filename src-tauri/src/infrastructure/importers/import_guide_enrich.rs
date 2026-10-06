@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use crate::domain::ports::{ImportGuide, ImportMethodGuide};
 use crate::infrastructure::importers::codex::{default_codex_home, resolve_codex_state_db};
+use crate::infrastructure::importers::mimo::{default_mimo_data_dir, resolve_mimo_db};
 use crate::infrastructure::importers::opencode::{
     default_opencode_data_dir, resolve_opencode_db,
 };
@@ -129,6 +130,31 @@ pub fn enrich_import_guide(mut guide: ImportGuide) -> ImportGuide {
                             method,
                             db.clone(),
                             "检测到本机默认 OpenCode 数据库",
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+        "mimo" => {
+            let dir = default_mimo_data_dir();
+            let db = resolve_mimo_db(&dir);
+            let dir_exists = dir.is_dir() && db.is_some();
+
+            for method in &mut guide.methods {
+                match method.id.as_str() {
+                    "data_dir" if dir_exists => {
+                        attach_detected_default(
+                            method,
+                            Some(dir.clone()),
+                            "检测到本机默认 MiMo 数据目录",
+                        );
+                    }
+                    "db_file" => {
+                        attach_detected_default(
+                            method,
+                            db.clone(),
+                            "检测到本机默认 MiMo 数据库",
                         );
                     }
                     _ => {}

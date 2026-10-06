@@ -7,6 +7,7 @@ const CONTEXT_TYPE_LABELS: Record<string, string> = {
   notebook: "Notebook",
   folder: "Folder",
   workspace: "Workspace",
+  agent: "Agent",
 };
 
 export function sourceContextTypeLabel(contextType: string): string {

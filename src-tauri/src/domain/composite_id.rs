@@ -30,6 +30,7 @@ fn is_known_source_prefix(prefix: &str) -> bool {
             | "copilot"
             | "grok"
             | "opencode"
+            | "mimo"
     )
 }
 
