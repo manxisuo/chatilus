@@ -53,6 +53,14 @@ export default {
     more: "更多",
     import: "导入",
   },
+  display: {
+    title: "阅读与布局", font: "阅读字号", width: "正文最大宽度",
+    compact: "紧凑排列会话和消息", reset: "恢复默认",
+    sample: "暮色渐渐漫过山脊，远处的城市亮起了灯。",
+    thumbs: "缩略图大小", fit: "适应窗口", zoomIn: "放大", zoomOut: "缩小",
+    retry: "重试", failure: "加载失败，请重试。", latest: "最新",
+    year: "跳转年份", missing: "无法读取图片，请检查原文件是否仍在原位置。",
+  },
   appearance: {
     title: "外观",
     light: "浅色",

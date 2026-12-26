@@ -138,10 +138,61 @@ function goNext() {
   }
 }
 
+const zoom = ref(1);
+const preview = ref<HTMLImageElement>();
+const dimensions = ref("");
+const failed = ref(false);
+const x = ref(0);
+const y = ref(0);
+let drag: { x: number; y: number } | null = null;
+
+function pan(left: number, top: number) {
+  const image = preview.value;
+  if (!image?.parentElement) return;
+  const dx = Math.max(0, (image.offsetWidth * zoom.value - image.parentElement.clientWidth) / 2);
+  const dy = Math.max(0, (image.offsetHeight * zoom.value - image.parentElement.clientHeight) / 2);
+  x.value = Math.max(-dx, Math.min(dx, left));
+  y.value = Math.max(-dy, Math.min(dy, top));
+}
+
+function setZoom(value: number, event?: MouseEvent) {
+  if (failed.value) return;
+  const next = Math.min(8, Math.max(1, value));
+  const ratio = next / zoom.value;
+  const rect = preview.value?.parentElement?.getBoundingClientRect();
+  const cx = event && rect ? event.clientX - rect.left - rect.width / 2 : 0;
+  const cy = event && rect ? event.clientY - rect.top - rect.height / 2 : 0;
+  zoom.value = next;
+  pan(cx + (x.value - cx) * ratio, cy + (y.value - cy) * ratio);
+}
+
+function startDrag(event: PointerEvent) {
+  if (zoom.value <= 1 || event.button !== 0) return;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  drag = { x: event.clientX - x.value, y: event.clientY - y.value };
+}
+
+function loaded(event: Event) {
+  const image = event.target as HTMLImageElement;
+  dimensions.value = image.naturalWidth + " × " + image.naturalHeight;
+  failed.value = false;
+}
+
+watch([() => props.visible, () => currentImage.value?.path], () => {
+  zoom.value = 1;
+  x.value = y.value = 0;
+  failed.value = false;
+  dimensions.value = "";
+  drag = null;
+});
+
 function onKeydown(event: KeyboardEvent) {
   if (!props.visible) return;
 
-  if (event.key === "Escape") {
+  if (["+", "=", "-", "0"].includes(event.key)) {
+    event.preventDefault();
+    setZoom(event.key === "0" ? 1 : zoom.value * (event.key === "-" ? 0.8 : 1.25));
+  } else if (event.key === "Escape") {
     close();
   } else if (event.key === "ArrowLeft") {
     goPrev();
@@ -184,12 +235,22 @@ onUnmounted(() => {
       </button>
 
       <div class="stage" @click.stop>
-        <img
-          :src="resolveSrc(currentImage.path)"
-          :alt="currentImage.fileKey"
-          class="preview"
-          @error="onImageError?.(currentImage.path)"
-        />
+        <div class="canvas" @wheel.prevent="setZoom(zoom * ($event.deltaY < 0 ? 1.25 : 0.8), $event)"
+          @dblclick="setZoom(zoom === 1 ? 2 : 1, $event)"
+          @pointerdown="startDrag" @lostpointercapture="drag = null"
+          @pointermove="drag && pan($event.clientX - drag.x, $event.clientY - drag.y)">
+          <img ref="preview" :key="currentImage.path" :src="resolveSrc(currentImage.path)"
+            :alt="currentImage.fileKey" class="preview" draggable="false"
+            :style="{ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')', opacity: dimensions ? 1 : 0 }"
+            @load="loaded" @error="failed = true; onImageError?.(currentImage.path)" />
+          <span v-if="!dimensions" role="status">{{ failed ? t("display.missing") : t("gallery.listFooter.loading") }}</span>
+        </div>
+        <div v-if="dimensions" class="zoom-controls">
+          <span>{{ dimensions }}</span>
+          <button :aria-label="t('display.zoomOut')" :disabled="zoom <= 1" @click="setZoom(zoom / 1.25)">−</button>
+          <button :title="t('display.fit')" @click="setZoom(1)">{{ Math.round(zoom * 100) }}%</button>
+          <button :aria-label="t('display.zoomIn')" :disabled="zoom >= 8" @click="setZoom(zoom * 1.25)">+</button>
+        </div>
         <div class="meta">
           <span v-if="captionText" class="caption">{{ captionText }}</span>
           <div class="meta-actions">
@@ -244,13 +305,47 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: min(100%, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
+  width: 100%;
+  height: 100%;
 }
-
+.canvas {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  color: white;
+  touch-action: none;
+  cursor: v-bind("zoom > 1 ? 'grab' : 'zoom-in'");
+}
+.canvas:active { cursor: grabbing; }
+.canvas span { position: absolute; }
+.zoom-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #ddd;
+  font-size: 12px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-controls button {
+  background: #34363b;
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  min-width: 32px;
+  height: 28px;
+  cursor: pointer;
+}
+.zoom-controls button:hover { background: #515560; }
+.zoom-controls button:disabled { opacity: .45; }
 .preview {
+  position: absolute;
   max-width: 100%;
-  max-height: calc(100vh - 96px);
+  max-height: 100%;
   object-fit: contain;
   border-radius: 8px;
   background: #111;
@@ -302,6 +397,7 @@ onUnmounted(() => {
 }
 
 .close-btn {
+  z-index: 2;
   position: absolute;
   top: 16px;
   right: 20px;

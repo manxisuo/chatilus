@@ -44,6 +44,10 @@ const WHEEL_BOTTOM_COOLDOWN_MS = 400;
 const images = ref<ImageGalleryItem[]>([]);
 const scopedTotal = ref<number | null>(null);
 const loading = ref(false);
+const requestFailed = ref(false);
+const thumbSize = ref(Number(localStorage.getItem("chatilus-thumbnail")) || 160);
+if (![120, 160, 200, 240].includes(thumbSize.value)) thumbSize.value = 160;
+watch(thumbSize, size => localStorage.setItem("chatilus-thumbnail", String(size)));
 const loadingMore = ref(false);
 const hasMore = ref(true);
 const imageKind = ref<ImageKindFilter>("all");
@@ -192,6 +196,12 @@ const imageKindOptions = computed(() => [
   { value: "generated" as const, label: t("gallery.imageKind.generated") },
   { value: "upload" as const, label: t("gallery.imageKind.upload") },
 ]);
+
+function resetFilters() {
+  imageKind.value = "all";
+  emit("update:filterSource", null);
+  emit("clearScope");
+}
 
 const emptyDescription = computed(() => {
   if (props.filterSource) {
@@ -403,7 +413,8 @@ function imageLoadFailed(path: string): boolean {
 function imageSrc(path: string) {
   if (!path) return "";
   const cached = imageSrcCache[path];
-  if (cached && cached !== IMAGE_LOAD_FAILED) {
+  if (cached === IMAGE_LOAD_FAILED) return "";
+  if (cached) {
     return cached;
   }
   const src = convertFileSrc(path);
@@ -414,7 +425,10 @@ function imageSrc(path: string) {
 function onImageError(path: string) {
   if (!path) return;
   const cached = imageSrcCache[path];
-  if (typeof cached === "string" && cached.startsWith("data:")) return;
+  if (typeof cached === "string" && cached.startsWith("data:")) {
+    imageSrcCache[path] = IMAGE_LOAD_FAILED;
+    return;
+  }
   if (cached === IMAGE_LOAD_FAILED || imageFallbackPending.has(path)) return;
 
   imageFallbackPending.add(path);
@@ -484,6 +498,7 @@ async function loadImages(reset = true) {
     loadingMore.value = true;
   }
 
+  requestFailed.value = false;
   const request = ++imageRequest;
   const scrollAnchor: ScrollAnchor | null =
     !reset && scrollContainerRef.value
@@ -528,6 +543,7 @@ async function loadImages(reset = true) {
     }
   } catch (error) {
     if (request === imageRequest) {
+      requestFailed.value = true;
       if (reset) images.value = [];
       hasMore.value = false;
       ElMessage.error(String(error));
@@ -623,7 +639,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="image-gallery">
+  <div class="image-gallery" :style="{ '--cl-thumb-height': thumbSize + 'px' }">
     <aside v-if="!filterConversationId" class="gallery-sidebar">
       <SourcePicker
         :items="visibleSourceNavItems"
@@ -642,6 +658,9 @@ onMounted(() => {
           {{ option.label }}
         </button>
       </div>
+      <label class="thumb-size">{{ t("display.thumbs") }}
+        <input v-model.number="thumbSize" type="range" min="120" max="240" step="40" />
+      </label>
       <p v-if="statsText && !filterSource" class="sidebar-stats">{{ statsText }}</p>
     </aside>
 
@@ -655,13 +674,20 @@ onMounted(() => {
         <el-button link @click="emit('clearScope')">{{ t("reader.allPictures") }}</el-button>
       </header>
 
+      <div v-if="requestFailed" role="alert" class="retry">
+        {{ t("display.failure") }}
+        <el-button link type="primary" @click="hasMore = true; loadImages(!images.length)">{{ t("display.retry") }}</el-button>
+      </div>
       <el-skeleton v-if="loading" animated :rows="8" class="loading" />
 
       <el-empty
-        v-else-if="images.length === 0"
+        v-else-if="!requestFailed && images.length === 0"
         class="gallery-empty"
         :description="emptyDescription"
-      />
+      >
+        <el-button v-if="filterSource || filterMonth || filterConversationId || imageKind !== 'all'"
+          @click="resetFilters">{{ t("reader.allPictures") }}</el-button>
+      </el-empty>
 
       <div
         v-else
@@ -797,6 +823,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.thumb-size, .retry { display: flex; align-items: center; gap: 10px; padding: 12px; font-size: 12px; color: var(--cl-text-muted); }
+.thumb-size input { accent-color: var(--cl-accent); min-width: 0; flex: 1; }
 .image-gallery {
   height: 100%;
   display: flex;
@@ -947,12 +975,13 @@ onMounted(() => {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cl-thumb-height)), 1fr));
   gap: 12px;
   padding: 4px 20px 16px;
 }
 
 .card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;

@@ -3,6 +3,7 @@
 Exercises the built Vue app with a local, deterministic Tauri bridge.
 No real conversations, network, or desktop session are required.
 """
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -284,6 +285,114 @@ def check_reader(page, width):
     expect(page.locator(".import-method-action")).to_have_count(2)
 
 
+def check_display(page):
+    page.reload()
+    page.emulate_media(color_scheme="dark")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.locator(".toolbar-more").click()
+    page.get_by_text("阅读与布局", exact=True).click()
+    dialog = page.locator(".reading-settings")
+    expect(dialog).to_be_visible()
+    dialog.locator("input[type=range]").first.press("End")
+    dialog.locator("input[type=range]").last.press("Home")
+    dialog.locator(".el-switch").click()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    page.reload()
+    expect(page.locator(".message-markdown").first).to_have_css("font-size", "22px")
+    expect(page.locator(".message").first).to_have_css("max-width", "600px")
+    expect(page.locator(".conversation-item").first).to_have_css("padding-top", "6px")
+    page.emulate_media(color_scheme="light")
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    page.route("**/large.svg", lambda route: route.fulfill(
+        content_type="image/svg+xml",
+        body='<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200"><rect width="100%" height="100%" fill="teal"/></svg>'
+    ))
+    page.evaluate("""() => {
+      const bridge = window.__TAURI_INTERNALS__, invoke = bridge.invoke;
+      bridge.convertFileSrc = () => "/large.svg";
+      let once = true;
+      bridge.invoke = async (cmd, args) => {
+        if (cmd === 'get_messages') {
+          const messages = await invoke(cmd, args);
+          Object.assign(messages[3], {
+            role: 'tool', content: '',
+            attachments: [{path:'wide', file_key:'wide', source:'generated'}]
+          });
+          return messages;
+        }
+        if (cmd === 'list_images' && once) { once = false; throw new Error('offline'); }
+        return invoke(cmd, args);
+      }
+    }""")
+    page.locator(".conversation-item").nth(1).click()
+    photo = page.locator('article img[alt="wide"]')
+    photo.scroll_into_view_if_needed()
+    expect(photo).to_have_js_property("naturalWidth", 1800)
+    bounds = photo.evaluate("""img => {
+      const article = img.closest('article');
+      const box = el => el.getBoundingClientRect();
+      const row = box(article), pic = box(img);
+      return [row.height, pic.height, pic.top - box(article.previousElementSibling).bottom,
+              box(article.nextElementSibling).top - pic.bottom, pic.left - row.left, row.right - pic.right];
+    }""")
+    assert bounds[0] >= bounds[1] > 0 and min(bounds[2:]) >= -0.5, bounds
+    page.locator(".nav-tab", has_text="图片").click()
+    page.locator(".retry button").click()
+    page.locator(".kind-chip", has_text="仅上传").click()
+    page.locator(".gallery-empty button").click()
+    expect(page.locator(".thumb-media img")).to_have_count(3)
+    page.locator(".thumb-size input").press("End")
+    expect(page.locator(".thumb-btn").first).to_have_css("height", "240px")
+    page.locator(".thumb-btn").first.click()
+    zoom = page.locator(".zoom-controls")
+    expect(zoom).to_contain_text("100%")
+    page.keyboard.press("+")
+    expect(zoom).to_contain_text("125%")
+    page.locator(".canvas").dblclick()
+    expect(zoom).to_contain_text("100%")
+    page.locator(".canvas").dblclick()
+    expect(zoom).to_contain_text("200%")
+    expect(zoom).to_contain_text("1800 × 1200")
+    image = page.locator(".canvas img")
+    left = image.bounding_box()["x"]
+    page.locator(".canvas").hover()
+    page.mouse.down()
+    page.mouse.move(page.viewport_size["width"] / 2 + 60, 320)
+    page.mouse.up()
+    page.wait_for_function("x => document.querySelector('.canvas img').getBoundingClientRect().left > x+40", arg=left)
+    page.mouse.wheel(0, -100)
+    expect(zoom).to_contain_text("250%")
+    page.keyboard.press("ArrowRight")
+    expect(zoom).to_contain_text("100%")
+    page.keyboard.press("Escape")
+    page.evaluate("""() => {
+      const bridge = window.__TAURI_INTERNALS__, invoke = bridge.invoke;
+      let once = true;
+      window.offsets = [];
+      bridge.invoke = async (cmd, args) => {
+        if (cmd === 'list_timeline_months') {
+          if (once) { once = false; throw new Error("offline"); }
+          return [{month:'2026-12', conversation_count:80}, {month:'2025-06', conversation_count:1}];
+        }
+        if (cmd !== 'list_timeline') return invoke(cmd, args);
+        const [c] = await invoke(cmd, args);
+        if (args.month) return [{...c, id:'old', activity_month:args.month, title:'往年会话'}];
+        window.offsets.push(args.offset);
+        return args.offset ? [] : Array.from({length:80}, (_,i) => ({...c,id:'row'+i}));
+      }
+    }""")
+    page.locator(".nav-tab", has_text="时间线").click()
+    page.locator(".timeline-error button").click()
+    page.locator(".month-nav-title select").select_option("2025")
+    expect(page.get_by_text("往年会话").first).to_be_in_viewport()
+    page.locator(".timeline-feed").evaluate("el => el.scrollTop = el.scrollHeight")
+    page.wait_for_function("window.offsets.includes(80)")
+    assert 81 not in page.evaluate("window.offsets")
+    page.locator(".month-nav-title button").click()
+    expect(page.locator(".month-nav-item").first).to_have_class(re.compile("cl-nav-item-active"))
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -293,6 +402,7 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(error))
             check(page)
             check_reader(page, width)
+            check_display(page)
             assert not errors, errors
             page.close()
             print(f"{width}x{height} passed")

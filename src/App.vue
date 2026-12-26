@@ -5,6 +5,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { ElMessage, type InputInstance } from "element-plus";
 import en from "element-plus/es/locale/lang/en";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
+import ReadingSettings from "./components/ReadingSettings.vue";
 import { Expand, Fold, Filter } from "@element-plus/icons-vue";
 import ConversationList from "./components/ConversationList.vue";
 import ConversationInfo from "./components/ConversationInfo.vue";
@@ -130,7 +131,13 @@ function toggleDetails() {
   if (showRightPanel.value) infoHidden.value = !infoHidden.value;
   else conversationInfoDrawerVisible.value = true;
 }
+const readingVisible = ref(false);
+function onMenuCommand(command: string) {
+  if (command === "reading") readingVisible.value = true;
+  else handleMoreCommand(command);
+}
 function onShortcut(event: KeyboardEvent) {
+  if (readingVisible.value) return;
   if (event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey ||
       document.querySelector('.el-overlay:not([style*="display: none"]), .lightbox')) return;
   const key = event.key.toLowerCase();
@@ -773,7 +780,7 @@ onMounted(async () => {
         <el-button class="toolbar-btn" :loading="importing" @click="openImportWizard">
           {{ t("common.import") }}
         </el-button>
-        <el-dropdown trigger="click" @command="handleMoreCommand">
+        <el-dropdown trigger="click" @command="onMenuCommand">
           <el-button class="toolbar-btn toolbar-more" :title="t('common.more')">
             ⋯
           </el-button>
@@ -813,7 +820,8 @@ onMounted(async () => {
                   {{ option.label }}
                 </span>
               </el-dropdown-item>
-              <el-dropdown-item divided command="privacy">
+              <el-dropdown-item divided command="reading">{{ t("display.title") }}</el-dropdown-item>
+              <el-dropdown-item command="privacy">
                 {{ t("privacy.menu") }}
               </el-dropdown-item>
               <el-dropdown-item command="feedback">
@@ -1075,6 +1083,7 @@ onMounted(async () => {
       @start-search="handleImportReportStartSearch"
     />
 
+    <ReadingSettings v-model="readingVisible" />
     <PrivacyDataDialog
       v-model:visible="privacyDialogVisible"
       :db-path="stats?.db_path"

@@ -310,45 +310,63 @@ const footerText = computed(() => {
   return t("timeline.listFooter.total", { total });
 });
 
-async function loadMonths() {
-  months.value = await listTimelineMonths(props.filterSource);
-  if (!activeMonth.value && months.value.length > 0) {
-    activeMonth.value = months.value[0].month;
-  }
+let generation = 0;
+let jumpId = 0;
+let nextOffset = 0;
+const error = ref(false);
+const years = computed(() => [...new Set(months.value.map(bucket => bucket.month.slice(0, 4)))]);
+const peak = computed(() => Math.max(1, ...months.value.map(item => item.conversation_count)));
+
+function chooseYear(event: Event) {
+  const year = (event.target as HTMLSelectElement).value;
+  const first = months.value.find(item => item.month.startsWith(year));
+  if (first) void jumpToMonth(first.month);
 }
 
 async function loadTimeline(reset = true) {
+  if (!reset && (loading.value || loadingMore.value || !hasMore.value || error.value)) return;
   if (reset) {
-    if (loading.value) return;
+    generation++;
+    jumpId++;
+    jumpingToMonth.value = false;
+    if (monthPreloadTimer) clearTimeout(monthPreloadTimer);
+    monthInsightLoading.value = false;
     loading.value = true;
-    conversations.value = [];
-    hasMore.value = true;
-  } else {
-    if (loadingMore.value || !hasMore.value) return;
-    loadingMore.value = true;
-  }
-
-  try {
-    const offset = reset ? 0 : conversations.value.length;
-    const batch = await listTimeline({
-      source: props.filterSource,
-      limit: PAGE_SIZE,
-      offset,
-    });
-    if (reset) {
-      conversations.value = batch;
-    } else {
-      mergeConversations(batch);
-    }
-    hasMore.value = batch.length >= PAGE_SIZE;
-  } finally {
-    loading.value = false;
     loadingMore.value = false;
+    conversations.value = [];
+    months.value = [];
+    activeMonth.value = null;
+    error.value = false;
+    nextOffset = 0;
+  } else loadingMore.value = true;
+
+  const version = generation;
+  try {
+    const [buckets, batch] = await Promise.all([
+      reset ? listTimelineMonths(props.filterSource) : null,
+      listTimeline({ source: props.filterSource, limit: PAGE_SIZE, offset: nextOffset }),
+    ]);
+    if (version !== generation) return;
+    if (buckets) {
+      months.value = buckets;
+      activeMonth.value = buckets[0]?.month ?? null;
+    }
+    // Jumping to an older month can add rows outside the paginated feed.
+    nextOffset += batch.length;
+    mergeConversations(batch);
+    hasMore.value = batch.length >= PAGE_SIZE;
+  } catch {
+    if (version === generation) error.value = true;
+  } finally {
+    if (version === generation) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
-async function reload() {
-  await Promise.all([loadMonths(), loadTimeline(true)]);
+function reload() {
+  return loadTimeline();
 }
 
 function onFeedScroll(event: Event) {
@@ -393,12 +411,18 @@ function scrollMonthNavIntoView(month: string) {
 }
 
 async function ensureMonthLoaded(month: string) {
-  const batch = await listTimeline({
-    source: props.filterSource,
-    month,
-    limit: 500,
-  });
-  mergeConversations(batch);
+  const version = generation;
+  const total = months.value.find(bucket => bucket.month === month)?.conversation_count;
+  if (total != null && conversations.value.filter(item => conversationMonth(item) === month).length >= total) return true;
+  try {
+    const batch = await listTimeline({ source: props.filterSource, month, limit: 500 });
+    if (version !== generation) return false;
+    mergeConversations(batch);
+    return true;
+  } catch {
+    if (version === generation) error.value = true;
+    return false;
+  }
 }
 
 function elementScrollTop(container: HTMLElement, element: HTMLElement): number {
@@ -415,28 +439,23 @@ function scrollFeedToMonth(container: HTMLElement, month: string) {
   container.scrollTop = Math.max(0, elementScrollTop(container, section) - FEED_PADDING_TOP);
 }
 
-async function jumpToMonth(month: string) {
-  clearTopicFilter();
+async function jumpToMonth(month: string, keepTopic = false) {
+  if (!keepTopic) clearTopicFilter();
+  const id = ++jumpId;
   jumpingToMonth.value = true;
   activeMonth.value = month;
   try {
-    await ensureMonthLoaded(month);
+    if (!await ensureMonthLoaded(month)) return;
     await nextTick();
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-    );
-
+    await new Promise(requestAnimationFrame);
     const container = feedRef.value;
-    if (!container) return;
+    if (!container || id !== jumpId) return;
     scrollFeedToMonth(container, month);
     scrollMonthNavIntoView(month);
-    requestAnimationFrame(() => {
-      scrollFeedToMonth(container, month);
-    });
+    await new Promise(requestAnimationFrame);
+    if (id === jumpId) scrollFeedToMonth(container, month);
   } finally {
-    requestAnimationFrame(() => {
-      jumpingToMonth.value = false;
-    });
+    if (id === jumpId) jumpingToMonth.value = false;
   }
 }
 
@@ -455,31 +474,7 @@ function toggleTopicFilter(topic: TopicFilter) {
 
   activeTopicFilter.value = topic;
   topicFilterMonth.value = month;
-  void repositionFeedForTopicFilter(month);
-}
-
-async function repositionFeedForTopicFilter(month: string) {
-  jumpingToMonth.value = true;
-  try {
-    await ensureMonthLoaded(month);
-    await nextTick();
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-    );
-
-    const container = feedRef.value;
-    if (!container) return;
-    scrollFeedToMonth(container, month);
-    activeMonth.value = month;
-    scrollMonthNavIntoView(month);
-    requestAnimationFrame(() => {
-      scrollFeedToMonth(container, month);
-    });
-  } finally {
-    requestAnimationFrame(() => {
-      jumpingToMonth.value = false;
-    });
-  }
+  void jumpToMonth(month, true);
 }
 
 function clearTopicFilter() {
@@ -502,16 +497,18 @@ watch(activeMonth, (month, previousMonth) => {
     activeTopicFilter.value = null;
     topicFilterMonth.value = null;
   }
-  if (!month || jumpingToMonth.value) return;
   if (monthPreloadTimer) clearTimeout(monthPreloadTimer);
+  monthInsightLoading.value = false;
+  if (!month || jumpingToMonth.value) return;
   monthPreloadTimer = setTimeout(() => {
     const loaded = activeMonthConversations.value.length;
     const total = activeMonthBucket.value?.conversation_count ?? loaded;
     if (loaded >= total) return;
 
     monthInsightLoading.value = true;
+    const version = generation;
     void ensureMonthLoaded(month).finally(() => {
-      monthInsightLoading.value = false;
+      if (generation === version && month === activeMonth.value) monthInsightLoading.value = false;
     });
   }, 300);
 });
@@ -540,7 +537,13 @@ onUnmounted(() => {
           @select="setFilterSource"
         />
         <div class="sidebar-divider" />
-        <div class="month-nav-title">{{ t("timeline.monthNav") }}</div>
+        <div class="month-nav-title">
+          <select v-if="years.length > 1" :value="activeMonth?.slice(0, 4)" :aria-label="t('display.year')" @change="chooseYear">
+            <option v-for="year in years" :key="year">{{ year }}</option>
+          </select>
+          <span v-else>{{ t("timeline.monthNav") }}</span>
+          <button v-if="months.length" @click="jumpToMonth(months[0].month)">{{ t("display.latest") }} ↑</button>
+        </div>
         <div ref="monthNavRef" class="month-nav-scroll">
           <el-skeleton v-if="loading && months.length === 0" animated :rows="8" />
           <button
@@ -552,7 +555,9 @@ onUnmounted(() => {
             :data-month-nav="bucket.month"
             @click="jumpToMonth(bucket.month)"
           >
-            <span class="month-nav-label">{{ monthLabel(bucket.month) }}</span>
+            <span class="month-nav-label">{{ monthLabel(bucket.month) }}
+              <span class="activity" :style="{ width: (100 * bucket.conversation_count / peak) + '%' }" />
+            </span>
             <span class="month-nav-meta">
               <span class="month-nav-count">{{ t("timeline.monthConversations", { count: bucket.conversation_count }) }}</span>
               <span v-if="bucket.image_count" class="month-nav-images">
@@ -565,9 +570,13 @@ onUnmounted(() => {
 
       <div ref="feedRef" class="timeline-feed" @scroll.passive="onFeedScroll">
         <div class="timeline-feed-inner">
+        <div v-if="error" role="alert" class="timeline-error">
+          {{ t("display.failure") }}
+          <el-button type="primary" link @click="reload">{{ t("display.retry") }}</el-button>
+        </div>
         <el-skeleton v-if="loading" animated :rows="10" />
         <el-empty
-          v-else-if="conversations.length === 0"
+          v-else-if="!error && conversations.length === 0"
           :description="t('timeline.empty')"
         />
         <template v-else>
@@ -708,7 +717,13 @@ onUnmounted(() => {
   background: var(--cl-border-subtle);
 }
 
+.activity { display: block; min-width: 2px; height: 3px; border-radius: 2px; margin-top: 5px; background: var(--cl-accent); opacity: .55; }
+.timeline-error { position: sticky; top: 0; background: var(--cl-panel-elevated); padding: 12px; z-index: 2; }
+.month-nav-title select, .month-nav-title button { border: 1px solid var(--cl-border); border-radius: 6px; background: var(--cl-panel-elevated); color: var(--cl-text); padding: 4px 8px; font-size: 12px; cursor: pointer; }
 .month-nav-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 10px 12px 6px;
   font-size: 11px;
   font-weight: 600;
@@ -752,6 +767,7 @@ onUnmounted(() => {
 }
 
 .month-nav-label {
+  max-width: 104px;
   min-width: 0;
   flex: 1;
 }

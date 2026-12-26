@@ -53,6 +53,14 @@ export default {
     more: "More",
     import: "Import",
   },
+  display: {
+    title: "Reading & layout", font: "Text size", width: "Maximum text width",
+    compact: "Compact conversations and messages", reset: "Restore defaults",
+    sample: "The last light fades over the hills as the city lights come on.",
+    thumbs: "Thumbnail size", fit: "Fit image", zoomIn: "Zoom in", zoomOut: "Zoom out",
+    retry: "Retry", failure: "Could not load this view.", latest: "Latest",
+    year: "Jump to year", missing: "Could not read the image. Check that the original file is still available.",
+  },
   appearance: {
     title: "Appearance",
     light: "Light",

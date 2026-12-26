@@ -355,11 +355,22 @@ function openLightbox(path: string) {
   lightboxVisible.value = true;
 }
 
+// Keep Markdown parsing independent of star, tag and attachment updates.
+const markdownCache = new WeakMap<object, { source: string; label: string; html: string }>();
+function messageHtml(message: { content: string }) {
+  const label = t("reader.code");
+  const cached = markdownCache.get(message);
+  if (cached && cached.source === message.content && cached.label === label) return cached.html;
+  const html = renderMarkdown(sanitizeContent(message.content), label);
+  markdownCache.set(message, { source: message.content, label, html });
+  return html;
+}
+
 const renderedMessages = computed(() =>
   props.messages
     .map((message) => ({
       ...message,
-      html: renderMarkdown(sanitizeContent(message.content), t("reader.code")),
+      html: messageHtml(message),
     }))
     .filter((message) => message.html.trim() || message.attachments.length > 0),
 );
@@ -436,13 +447,14 @@ function shouldEagerLoadImages(messageId: string) {
           :id="`message-${message.id}`"
           class="message"
           tabindex="0"
-          :class="[
-            message.role,
-            {
-              starred: message.is_starred,
-              highlighted: message.id === targetId,
-            },
-          ]"
+          :data-role="message.role"
+          :class="{
+            user: message.role === 'user',
+            assistant: message.role === 'assistant',
+            system: message.role === 'system',
+            starred: message.is_starred,
+            highlighted: message.id === targetId,
+          }"
           :data-pulse="
             message.id === targetId ? highlightPulseKey : undefined
           "
@@ -564,7 +576,7 @@ function shouldEagerLoadImages(messageId: string) {
   color: var(--cl-text-muted);
 }
 
-.tool {
+button.tool {
   cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   border: 0; background: transparent; color: var(--cl-text-muted);
   border-radius: 6px; height: 30px; min-width: 30px; font-size: 12px; gap: 6px;
@@ -607,7 +619,7 @@ function shouldEagerLoadImages(messageId: string) {
   position: relative;
   max-width: var(--cl-content-max-width);
   margin: 0 auto;
-  padding: 12px 0;
+  padding: var(--cl-row-padding, 12px) 0;
   border-radius: 0;
   border: none;
   border-bottom: 1px solid var(--cl-border-subtle);
@@ -661,7 +673,7 @@ function shouldEagerLoadImages(messageId: string) {
 .message.user {
   margin-top: 4px;
   margin-bottom: 4px;
-  padding: 12px 14px;
+  padding: var(--cl-row-padding, 12px) 14px;
   border: 1px solid var(--cl-border-subtle);
   border-radius: 8px;
   border-bottom: 1px solid var(--cl-border-subtle);
@@ -670,7 +682,7 @@ function shouldEagerLoadImages(messageId: string) {
 
 .message.assistant,
 .message.system {
-  padding: 14px 0;
+  padding: calc(var(--cl-row-padding, 12px) + 2px) 0;
 }
 
 .message.user.highlighted {
@@ -741,7 +753,7 @@ function shouldEagerLoadImages(messageId: string) {
 }
 
 .content {
-  font-size: 14.5px;
+  font-size: var(--cl-reading-size, 14.5px);
   line-height: 1.6;
   color: var(--cl-text);
 }
@@ -755,14 +767,14 @@ function shouldEagerLoadImages(messageId: string) {
 }
 
 .content :deep(h1) {
-  font-size: 18px;
+  font-size: 1.25em;
   line-height: 1.35;
   font-weight: 700;
   margin: 1.1em 0 0.55em;
 }
 
 .content :deep(h2) {
-  font-size: 16.5px;
+  font-size: 1.16em;
   line-height: 1.4;
   font-weight: 700;
   margin: 1em 0 0.5em;
@@ -770,7 +782,7 @@ function shouldEagerLoadImages(messageId: string) {
 }
 
 .content :deep(h3) {
-  font-size: 15.5px;
+  font-size: 1.1em;
   line-height: 1.4;
   font-weight: 600;
   margin: 0.9em 0 0.45em;
@@ -779,7 +791,7 @@ function shouldEagerLoadImages(messageId: string) {
 .content :deep(h4),
 .content :deep(h5),
 .content :deep(h6) {
-  font-size: 15px;
+  font-size: 1.05em;
   line-height: 1.4;
   font-weight: 600;
   margin: 0.85em 0 0.4em;
@@ -842,11 +854,15 @@ function shouldEagerLoadImages(messageId: string) {
 }
 
 .attachment {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   margin: 0;
 }
 
-.attachment img,
-.attachment .thumb {
+.attachment img {
+  display: block;
+  height: auto;
   max-width: min(100%, 480px);
   border-radius: 8px;
   border: 1px solid var(--cl-border);

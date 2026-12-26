@@ -160,7 +160,7 @@ const footerText = computed(() => {
   border: none;
   background: transparent;
   text-align: left;
-  padding: 12px 16px;
+  padding: var(--cl-row-padding, 12px) 16px;
   cursor: pointer;
   border-bottom: 1px solid var(--cl-border);
 }
