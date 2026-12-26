@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { Search, CopyDocument, ArrowUp, ArrowDown, Top, Bottom, Close, Star, StarFilled, Download, Tickets, PriceTag } from "@element-plus/icons-vue";
+import SourceMark from "./SourceMark.vue";
+import { sourceLabel } from "../utils/dataSource";
+import { User, Search, CopyDocument, ArrowUp, ArrowDown, Top, Bottom, Close, Star, StarFilled, Download, Tickets, PriceTag } from "@element-plus/icons-vue";
 import { useConversationFind } from "../composables/useConversationFind";
 import { useReadingPosition } from "../composables/useReadingPosition";
 import { useI18n } from "vue-i18n";
@@ -10,13 +12,14 @@ import { readImageDataUrl } from "../api";
 import { interceptExternalLinkClick } from "../utils/externalLink";
 import { renderMarkdown } from "../utils/markdown";
 import { attachmentCacheKey } from "../utils/attachment";
-import { type AppLocale, formatDateTime } from "../utils/locale";
+import { type AppLocale, formatDateTime, intlLocale } from "../utils/locale";
 import ImageLightbox from "./ImageLightbox.vue";
 import type { MessageView as MessageItem } from "../types";
 
 const props = defineProps<{
   messages: MessageItem[];
   conversationId: string | null;
+  currentQuestion: string;
   visible: boolean;
   jumpVersion: number;
   title: string;
@@ -80,6 +83,8 @@ function move(direction: number) {
   }
   const top = el.getBoundingClientRect().top + 8;
   const questions = Array.from(el.querySelectorAll<HTMLElement>("article.user"));
+  // When the title is visible, the first question is already in view.
+  if (direction > 0 && el.scrollTop === 0 && questions[0]?.getBoundingClientRect().top < top + el.clientHeight) questions.shift();
   if (direction < 0) questions.reverse();
   const next = questions.find(q => direction * (q.getBoundingClientRect().top - top) > 5);
   if (next) jumpTo(next.id.slice("message-".length));
@@ -171,7 +176,6 @@ const HIGHLIGHT_SCROLL_TOP_GAP = 8;
 function scrollElementToTop(
   container: HTMLElement,
   target: HTMLElement,
-  smooth = true,
 ) {
   const containerRect = container.getBoundingClientRect();
   // 长回复中图片可能位于正文下方，优先让目标图片出现在视口。
@@ -184,7 +188,8 @@ function scrollElementToTop(
   const scrollTop = offset - HIGHLIGHT_SCROLL_TOP_GAP;
   container.scrollTo({
     top: Math.max(0, scrollTop),
-    behavior: smooth ? "smooth" : "auto",
+    // Do not leave a compositor animation running after the reader scrolls manually.
+    behavior: "instant",
   });
 }
 
@@ -198,7 +203,7 @@ function startScrollWatch(
   const correct = () => {
     if (session !== scrollSession || !targetId.value) return;
     const currentTarget = document.getElementById(`message-${targetId.value}`);
-    if (currentTarget) scrollElementToTop(container, currentTarget, false);
+    if (currentTarget) scrollElementToTop(container, currentTarget);
   };
 
   const scheduleCorrection = () => {
@@ -250,7 +255,7 @@ async function scrollToHighlightedMessage() {
   const currentTarget = document.getElementById(`message-${targetId.value}`);
   if (!container || !currentTarget) return;
 
-  scrollElementToTop(container, currentTarget, true);
+  scrollElementToTop(container, currentTarget);
   startScrollWatch(session, container, currentTarget);
 }
 
@@ -273,6 +278,18 @@ const galleryImages = computed(() =>
     })),
   ),
 );
+
+const clock = computed(() => new Intl.DateTimeFormat(intlLocale(locale.value as AppLocale), {
+  hour: "2-digit", minute: "2-digit",
+}));
+function messageTime(timestamp: number | null, previous?: number | null) {
+  if (!timestamp) return "";
+  const date = new Date(timestamp * 1000);
+  if (previous && date.toDateString() !== new Date(previous * 1000).toDateString()) {
+    return formatTime(timestamp);
+  }
+  return clock.value.format(date);
+}
 
 function formatTime(timestamp: number | null) {
   if (!timestamp) return "";
@@ -375,6 +392,15 @@ const renderedMessages = computed(() =>
     .filter((message) => message.html.trim() || message.attachments.length > 0),
 );
 
+const questionIds = computed(() => renderedMessages.value
+  .filter(message => message.role === "user").map(message => message.id));
+const questionNumber = computed(() => Math.max(1, questionIds.value.indexOf(props.currentQuestion) + 1));
+const titleScrolled = ref(false);
+function trackScroll(event: Event) {
+  titleScrolled.value = (event.currentTarget as HTMLElement).scrollTop > 60;
+  onScroll();
+}
+
 const eagerImageMessageIds = computed(() => {
   if (!targetId.value) return null;
   const ids = new Set<string>();
@@ -398,20 +424,8 @@ function shouldEagerLoadImages(messageId: string) {
     <el-empty v-else-if="messages.length === 0" :description="t('conversation.selectPrompt')" />
     <template v-else>
       <header class="header">
-        <div class="header-main">
-          <h2>{{ title }}</h2>
-          <div class="header-meta">
-            <span class="count">{{ t("common.messages", { count: renderedMessages.length }) }}</span>
-            <el-tag
-              v-for="tag in conversationTags"
-              :key="tag"
-              size="small"
-              type="info"
-              effect="plain"
-            >
-              {{ tag }}
-            </el-tag>
-          </div>
+        <div class="breadcrumb" :title="title">
+          {{ t('nav.chats') }}　/　{{ titleScrolled ? title : sourceLabel(dataSource) }}
         </div>
         <div class="header-actions">
           <button class="tool" :title="t('reader.find') + ' · Ctrl+F'" :aria-label="t('reader.find')" @click="openFind"><el-icon><Search /></el-icon></button>
@@ -437,12 +451,20 @@ function shouldEagerLoadImages(messageId: string) {
         class="messages"
         @wheel.passive="cancelMessageJump"
         @touchstart.passive="cancelMessageJump"
-        @scroll.passive="onScroll"
+        @scroll.passive="trackScroll"
         @pointerdown="cancelMessageJump"
         @click="handleContentClick"
       >
+        <div class="header-main">
+          <h2 :title="title">{{ title }}</h2>
+          <div class="header-meta">
+            <span v-if="renderedMessages[0]?.create_time" class="count">{{ formatTime(renderedMessages[0].create_time) }} ·</span>
+            <span class="count">{{ t("common.messages", { count: renderedMessages.length }) }}</span>
+            <span v-for="tag in conversationTags" :key="tag" class="reader-tag">{{ tag }}</span>
+          </div>
+        </div>
         <article
-          v-for="message in renderedMessages"
+          v-for="(message, index) in renderedMessages"
           :key="message.id"
           :id="`message-${message.id}`"
           class="message"
@@ -461,7 +483,12 @@ function shouldEagerLoadImages(messageId: string) {
         >
           <div class="message-head">
             <div class="head-left">
+              <el-icon v-if="message.role === 'user'" class="avatar"><User /></el-icon>
+              <SourceMark v-else-if="message.role === 'assistant'" :source="dataSource" />
               <span class="role">{{ roleLabel(message.role) }}</span>
+              <span class="time" :title="formatTime(message.create_time)">
+                {{ messageTime(message.create_time, renderedMessages[index - 1]?.create_time) }}
+              </span>
               <span
                 v-if="message.id === targetId && (targetPath || !localTarget)"
                 class="search-match-badge"
@@ -482,7 +509,6 @@ function shouldEagerLoadImages(messageId: string) {
             </div>
             <div class="message-tools">
               <button v-if="message.content.trim()" type="button" class="tool copy-message" :title="t('reader.copy')" :aria-label="t('reader.copy')" @click="copyText(message.content)"><el-icon><CopyDocument /></el-icon></button>
-              <span class="time">{{ formatTime(message.create_time) }}</span>
             </div>
           </div>
           <div
@@ -490,7 +516,8 @@ function shouldEagerLoadImages(messageId: string) {
             class="content message-markdown selectable-text"
             v-html="message.html"
           />
-          <div v-if="message.attachments.length" class="attachments">
+          <div v-if="message.attachments.length" class="attachments"
+            :class="{ multiple: message.attachments.length > 1 }">
             <figure
               v-for="attachment in message.attachments"
               :key="attachmentCacheKey(attachment)"
@@ -516,6 +543,7 @@ function shouldEagerLoadImages(messageId: string) {
       <div class="reader-nav">
         <button class="tool" :title="t('reader.start')" @click="move(-2)"><el-icon><Top /></el-icon></button>
         <button class="tool" @click="move(-1)"><el-icon><ArrowUp /></el-icon>{{ t("reader.previous") }}</button>
+        <span v-if="questionIds.length" class="position">{{ questionNumber }} / {{ questionIds.length }}</span>
         <button class="tool" @click="move(1)">{{ t("reader.next") }}<el-icon><ArrowDown /></el-icon></button>
         <button class="tool" :title="t('reader.end')" @click="move(2)"><el-icon><Bottom /></el-icon></button>
       </div>
@@ -536,7 +564,7 @@ function shouldEagerLoadImages(messageId: string) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--cl-panel);
+  background: var(--cl-panel-elevated);
   min-height: 0;
 }
 
@@ -548,19 +576,41 @@ function shouldEagerLoadImages(messageId: string) {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 20px 10px;
+  align-items: center;
+  padding: 11px 20px;
   border-bottom: 1px solid var(--cl-border-subtle);
   background: var(--cl-panel-elevated);
   flex-shrink: 0;
 }
 
-.header-main { min-width: 0; }
+.breadcrumb {
+  color: var(--cl-text-muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.header-main {
+  max-width: var(--cl-content-max-width);
+  margin: 0 auto 22px;
+}
 .header-main h2 {
-  white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+  font-size: clamp(20px, 1.65vw, 25px);
+  line-height: 1.4;
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--cl-text);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.reader-tag {
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 5px;
+  background: var(--cl-accent-soft);
+  color: var(--cl-search-spotlight-bar);
+  overflow-wrap: anywhere;
 }
 
 .header-meta {
@@ -592,7 +642,20 @@ button.tool {
   background: var(--cl-panel-elevated); font-size: 12px; color: var(--cl-text-muted);
   padding: 5px 16px; flex-shrink: 0;
 }
-.reader-nav { justify-content: center; border-top: 1px solid var(--cl-border-subtle); }
+.reader-nav {
+  justify-content: center;
+  align-self: center;
+  border: 1px solid var(--cl-border-subtle);
+  border-radius: 24px;
+  box-shadow: 0 3px 12px #1739490c;
+  padding: 3px 7px;
+  margin: 8px 0 12px;
+}
+.position { color: var(--cl-search-spotlight-bar); font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) {
+  .reader-nav { gap: 2px; }
+  .header { gap: 4px; padding-inline: 12px; }
+}
 .find-bar { border-bottom: 1px solid var(--cl-border); }
 .find-bar input { flex: 1; min-width: 40px; color: var(--cl-text); border: none; outline: none; background: transparent; font-size: 14px; }
 .content :deep(.code-block) { position: relative; margin-block: 12px; border: 1px solid var(--cl-border); border-radius: 8px; overflow: hidden; }
@@ -611,7 +674,7 @@ button.tool {
 .messages {
   flex: 1;
   overflow: auto;
-  padding: 8px 20px 24px;
+  padding: 24px clamp(20px, 2.6vw, 44px) 24px;
   background: var(--cl-panel-elevated);
 }
 
@@ -622,8 +685,8 @@ button.tool {
   padding: var(--cl-row-padding, 12px) 0;
   border-radius: 0;
   border: none;
-  border-bottom: 1px solid var(--cl-border-subtle);
   background: transparent;
+  overflow-wrap: anywhere;
   outline: none;
 }
 
@@ -632,9 +695,15 @@ button.tool {
   outline-offset: 2px;
 }
 
-.message.starred {
-  border-bottom-color: rgba(201, 162, 39, 0.35);
+.avatar {
+  width: 24px;
+  height: 24px;
+  background: var(--cl-accent-soft);
+  color: var(--cl-search-spotlight-bar);
+  border-radius: 50%;
+  font-size: 15px;
 }
+.message:not(:hover, :focus-within, .starred) .star-btn { opacity: 0; }
 
 .attachment.located-image {
   outline: 3px solid var(--cl-search-spotlight-bar);
@@ -673,10 +742,8 @@ button.tool {
 .message.user {
   margin-top: 4px;
   margin-bottom: 4px;
-  padding: var(--cl-row-padding, 12px) 14px;
-  border: 1px solid var(--cl-border-subtle);
-  border-radius: 8px;
-  border-bottom: 1px solid var(--cl-border-subtle);
+  padding: calc(var(--cl-row-padding, 12px) + 3px) 18px;
+  border-radius: 10px;
   background: var(--cl-message-user-bg);
 }
 
@@ -720,7 +787,7 @@ button.tool {
 .head-left {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 9px;
   flex-wrap: wrap;
 }
 
@@ -737,15 +804,8 @@ button.tool {
   border: 1px solid var(--cl-search-spotlight-ring);
 }
 
-.role {
-  font-weight: 500;
-  color: var(--cl-text-muted);
-}
-
-.message.user .role {
-  color: var(--cl-text);
-  font-weight: 600;
-}
+.role { color: var(--cl-text); font-weight: 600; font-size: 14px; }
+.time { font-size: 12px; }
 
 .star-btn {
   min-height: auto;
@@ -754,7 +814,7 @@ button.tool {
 
 .content {
   font-size: var(--cl-reading-size, 14.5px);
-  line-height: 1.6;
+  line-height: 1.8;
   color: var(--cl-text);
 }
 
@@ -815,8 +875,10 @@ button.tool {
 
 .content :deep(blockquote) {
   margin: 0.65em 0;
-  padding-left: 12px;
-  border-left: 3px solid var(--cl-border);
+  padding: 8px 14px;
+  background: var(--cl-selected);
+  border-radius: 0 6px 6px 0;
+  border-left: 3px solid var(--cl-accent);
   color: var(--cl-text-muted);
 }
 
@@ -842,20 +904,46 @@ button.tool {
   background: rgba(127, 127, 127, 0.15);
 }
 
-.message.user .content {
-  line-height: 1.58;
+.content :deep(a) { color: var(--cl-search-spotlight-bar); }
+.content :deep(.table-scroll) {
+  overflow-x: auto;
+  margin: 16px 0;
 }
+.content :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .94em;
+  line-height: 1.65;
+}
+.content :deep(th), .content :deep(td) {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cl-border-subtle);
+  min-width: 6em;
+  overflow-wrap: anywhere;
+}
+.content :deep(th) {
+  background: var(--cl-accent-soft);
+  color: var(--cl-search-spotlight-bar);
+  text-align: left;
+}
+.content :deep(tr:hover td) { background: var(--cl-hover); }
+.content :deep(img) { max-width: 100%; }
 
 .attachments {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, min(480px, 100%));
   gap: 12px;
   margin-top: 12px;
+  align-items: start;
 }
+
+.attachments.multiple {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(165px, (100% - 24px) / 3)), 1fr));
+}
+.multiple img { width: 100%; }
 
 .attachment {
   min-width: 0;
-  max-width: 100%;
   overflow-wrap: anywhere;
   margin: 0;
 }
@@ -863,7 +951,7 @@ button.tool {
 .attachment img {
   display: block;
   height: auto;
-  max-width: min(100%, 480px);
+  max-width: 100%;
   border-radius: 8px;
   border: 1px solid var(--cl-border);
 }

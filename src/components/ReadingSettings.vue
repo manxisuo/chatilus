@@ -5,7 +5,7 @@ import { useI18n } from "vue-i18n";
 const visible = defineModel<boolean>({ required: true });
 const { t } = useI18n();
 const key = "chatilus-reading-layout";
-const defaults = { size: 14.5, width: 860, compact: false };
+const defaults = { size: 16, width: 860, compact: false };
 const layout = reactive({ ...defaults });
 try {
   const saved = JSON.parse(localStorage.getItem(key) ?? "{}");

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch, withDefaults } from "vue";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { Close } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import InspectorSection from "./InspectorSection.vue";
 import type { ConversationSummary, MessageView } from "../types";
-import { sourceLabel, sourceAccentColor } from "../utils/dataSource";
+import SourceMark from "./SourceMark.vue";
+import { sourceLabel } from "../utils/dataSource";
 import { formatSourceContextLine, sourceContextIdHint } from "../utils/sourceContext";
 import { type AppLocale, formatDateTime } from "../utils/locale";
 
@@ -23,8 +25,15 @@ const emit = defineEmits<{ jump: [id: string, path?: string]; hide: [] }>();
 const tabs = ["info", "outline", "assets"] as const;
 const tab = ref<typeof tabs[number]>("info");
 const questions = computed(() => props.messages.filter(m => m.role === "user" && (m.content.trim() || m.attachments.length)));
+const firstPreview = computed(() => {
+  const index = questions.value.findIndex(q => q.id === props.currentQuestion);
+  return Math.max(0, Math.min(index - 1, questions.value.length - 3));
+});
 const files = computed(() => props.messages.flatMap((m, i) =>
   m.attachments.map(a => ({ id: m.id, number: i + 1, ...a }))));
+function hidePreview(event: Event) {
+  (event.currentTarget as HTMLImageElement).hidden = true;
+}
 const outline = ref<HTMLElement>();
 watch([tab, () => props.currentQuestion], () => {
   const list = outline.value;
@@ -104,10 +113,7 @@ const timeSpan = computed(() => {
         <div class="cl-inspector-row">
           <dt>{{ t("conversation.source") }}</dt>
           <dd class="source-value">
-            <span
-              class="source-dot"
-              :style="{ background: sourceAccentColor(conversation.source) }"
-            />
+            <SourceMark :source="conversation.source" />
             {{ sourceLabel(conversation.source ?? "chatgpt") }}
           </dd>
         </div>
@@ -166,6 +172,27 @@ const timeSpan = computed(() => {
         </div>
       </dl>
     </InspectorSection>
+    <InspectorSection v-if="questions.length" :title="t('reader.outline')">
+      <button v-for="(q, i) in questions.slice(firstPreview, firstPreview + 3)" :key="q.id" class="outline-row"
+        type="button" :aria-current="q.id === currentQuestion" @click="emit('jump', q.id)">
+        <small>{{ firstPreview + i + 1 }}</small>
+        <span>{{ q.content.trim().slice(0, 150) || t("reader.imageQuestion") }}</span>
+      </button>
+      <el-button v-if="questions.length > 3" link type="primary" @click="tab = 'outline'">
+        {{ t('reader.outline') }} ({{ questions.length }}) →
+      </el-button>
+    </InspectorSection>
+    <InspectorSection v-if="files.length" :title="t('reader.assets')">
+      <button v-for="file in files.slice(0, 3)" :key="file.id + file.path" class="outline-row"
+        type="button" @click="emit('jump', file.id, file.path)">
+        <img v-if="file.path" class="file-preview" loading="lazy" decoding="async" alt=""
+          :src="convertFileSrc(file.path)" @error="hidePreview" />
+        <span>{{ file.file_key }}</span>
+      </button>
+      <el-button v-if="files.length > 3" link type="primary" @click="tab = 'assets'">
+        {{ t('reader.assets') }} ({{ files.length }}) →
+      </el-button>
+    </InspectorSection>
     </div>
   </aside>
 </template>
@@ -174,23 +201,29 @@ const timeSpan = computed(() => {
 .conv-info {
   width: var(--cl-insight-width);
   flex-shrink: 0;
-  border-left: 1px solid var(--cl-border-subtle);
-  background: var(--cl-panel);
-  padding: 12px;
+  border-radius: var(--cl-radius);
+  background: var(--cl-inspector);
+  padding: 0 16px 14px;
   display: flex;
   flex-direction: column;
   min-height: 0;
   height: 100%;
 }
 
-.panel-tabs { display: flex; gap: 4px; padding-bottom: 10px; }
+.panel-tabs { display: flex; gap: 3px; flex: none; height: 53px; margin-bottom: 18px; border-bottom: 1px solid var(--cl-border-subtle); }
 .panel-tabs button, .outline-row {
   color: var(--cl-text-muted); background: transparent; border: none; cursor: pointer;
   border-radius: 6px; padding: 7px; font-size: 13px;
 }
 .panel-tabs button[aria-pressed] { flex: 1; }
 .panel-tabs button:hover, .outline-row:hover { background: var(--cl-hover); }
-.panel-tabs button[aria-pressed=true], .outline-row[aria-current=true] {
+.panel-tabs button[aria-pressed=true] {
+  color: var(--cl-search-spotlight-bar);
+  border-radius: 0;
+  box-shadow: inset 0 -2px var(--cl-accent);
+  font-weight: 600;
+}
+.outline-row[aria-current=true] {
   color: var(--cl-text); background: var(--cl-nav-item-active-bg); font-weight: 600;
 }
 .panel-body { overflow: auto; color: var(--cl-text-muted); font-size: 13px; }
@@ -198,17 +231,12 @@ const timeSpan = computed(() => {
 .outline-row small { display: block; min-width: 18px; font-variant-numeric: tabular-nums; }
 .outline-row span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
+.file-preview { flex: none; width: 48px; height: 36px; object-fit: cover; border-radius: 6px; }
 .source-value {
-  display: inline-flex;
+  display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
-}
-
-.source-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 .tag-list {

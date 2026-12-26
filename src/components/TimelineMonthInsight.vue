@@ -124,8 +124,8 @@ const sourceRows = computed(() => {
 .month-insight {
   width: var(--cl-insight-width);
   flex-shrink: 0;
-  border-left: 1px solid var(--cl-border-subtle);
-  background: var(--cl-panel);
+  border-radius: var(--cl-radius);
+  background: var(--cl-inspector);
   padding: 16px;
   overflow: auto;
 }

@@ -829,13 +829,14 @@ onMounted(() => {
   height: 100%;
   display: flex;
   min-height: 0;
-  background: var(--cl-panel);
+  background: transparent;
+  gap: var(--cl-gap);
 }
 
 .gallery-sidebar {
   width: var(--cl-sidebar-width);
   flex-shrink: 0;
-  border-right: 1px solid var(--cl-border-subtle);
+  border-radius: var(--cl-radius);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -852,7 +853,7 @@ onMounted(() => {
 }
 
 .kind-chip {
-  border: 1px solid var(--cl-border-subtle);
+  border: none;
   background: transparent;
   color: var(--cl-text-muted);
   border-radius: 6px;
@@ -883,6 +884,7 @@ onMounted(() => {
 }
 
 .gallery-main {
+  border-radius: var(--cl-radius);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -902,10 +904,10 @@ onMounted(() => {
 .gallery-inspector {
   width: var(--cl-insight-width);
   flex-shrink: 0;
-  border-left: 1px solid var(--cl-border-subtle);
+  border-radius: var(--cl-radius);
   padding: 16px;
   overflow: auto;
-  background: var(--cl-panel);
+  background: var(--cl-inspector);
 }
 
 .inspector-title {

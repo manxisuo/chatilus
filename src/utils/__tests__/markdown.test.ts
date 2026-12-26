@@ -16,6 +16,13 @@ describe("renderMarkdown", () => {
     expect(html).not.toMatch(/<(img|script|svg)>/);
   });
 
+  it("wraps tables independently and preserves column alignment", () => {
+    const html = renderMarkdown("|Name|Count|\n|---|---:|\n|item|2|\n\nAfter");
+    expect(html).toContain('<div class="table-scroll"><table>');
+    expect(html).toContain('style="text-align:right"');
+    expect(html).toContain("</table></div>\n<p>After</p>");
+  });
+
   it("renders emphasis and paragraphs", () => {
     const html = renderMarkdown("**bold** and *em*");
     expect(html).toContain("<strong>bold</strong>");

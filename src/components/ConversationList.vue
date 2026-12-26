@@ -2,9 +2,10 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ConversationSummary } from "../types";
-import { sourceLabel, sourceAccentColor } from "../utils/dataSource";
+import SourceMark from "./SourceMark.vue";
+import { sourceLabel } from "../utils/dataSource";
 import { formatSourceContextSummary } from "../utils/sourceContext";
-import { type AppLocale, formatDateTime } from "../utils/locale";
+import { type AppLocale, formatDateTime, intlLocale } from "../utils/locale";
 
 const props = defineProps<{
   conversations: ConversationSummary[];
@@ -27,6 +28,18 @@ const { t, locale } = useI18n();
 function formatTime(timestamp: number | null) {
   if (!timestamp) return "";
   return formatDateTime(timestamp, locale.value as AppLocale);
+}
+
+const clock = computed(() => new Intl.DateTimeFormat(intlLocale(locale.value as AppLocale), {
+  hour: "2-digit", minute: "2-digit",
+}));
+function shortTime(item: ConversationSummary, group: string) {
+  const stamp = item.update_time ?? item.create_time;
+  if (!stamp) return "";
+  if (group === "reader.older" || group === "reader.week") {
+    return new Date(stamp * 1000).toLocaleDateString(intlLocale(locale.value as AppLocale));
+  }
+  return clock.value.format(stamp * 1000);
 }
 
 const items = computed(() => props.conversations);
@@ -97,12 +110,8 @@ const footerText = computed(() => {
         <div class="row-top">
           <div class="title-wrap">
             <div class="title-line">
-              <span
-                class="source-dot"
-                :style="{ background: sourceAccentColor(item.source) }"
-                :title="sourceLabel(item.source)"
-              />
-              <div class="title">{{ item.title }}</div>
+              <SourceMark :source="item.source" />
+              <div class="title" :title="item.title">{{ item.title }}</div>
             </div>
           </div>
           <span
@@ -113,14 +122,15 @@ const footerText = computed(() => {
             {{ item.is_starred ? "★" : "☆" }}
           </span>
         </div>
-        <div v-if="formatSourceContextSummary(item.source_contexts)" class="context-line">
+        <div v-if="formatSourceContextSummary(item.source_contexts)" class="context-line" :title="formatSourceContextSummary(item.source_contexts) ?? undefined">
           {{ formatSourceContextSummary(item.source_contexts) }}
         </div>
         <div v-if="item.tags.length" class="tags">
           <span v-for="tag in item.tags" :key="tag" class="tag">{{ tag }}</span>
         </div>
         <div class="meta">
-          <span>{{ formatTime(item.update_time ?? item.create_time) }}</span>
+          <span class="meta-source">{{ sourceLabel(item.source) }}</span>
+          <span :title="formatTime(item.update_time ?? item.create_time)">{{ shortTime(item, groups[i]) }}</span>
           <span>{{ t("common.messages", { count: item.message_count }) }}</span>
         </div>
       </button>
@@ -140,6 +150,7 @@ const footerText = computed(() => {
 
 .list-scroll {
   overflow: auto;
+  padding-inline: 8px;
   flex: 1;
   min-height: 0;
 }
@@ -160,17 +171,26 @@ const footerText = computed(() => {
   border: none;
   background: transparent;
   text-align: left;
-  padding: var(--cl-row-padding, 12px) 16px;
+  padding: var(--cl-row-padding, 12px) 10px;
+  margin-bottom: 4px;
+  border-radius: 9px;
   cursor: pointer;
-  border-bottom: 1px solid var(--cl-border);
+  container-type: inline-size;
 }
 
-.conversation-item:hover:not(.cl-nav-item-active) {
-  background: var(--cl-hover);
+.conversation-item:hover:not(.cl-nav-item-active) { background: var(--cl-hover); }
+.conversation-item.cl-nav-item-active {
+  background: var(--cl-panel-elevated);
+  box-shadow: inset 0 0 0 1px var(--cl-accent-soft), 0 2px 6px #122a360c;
 }
-
-.conversation-item.starred:not(.cl-nav-item-active) {
-  background: rgba(230, 162, 60, 0.04);
+.cl-nav-item-active .title { color: var(--cl-search-spotlight-bar); font-weight: 600; }
+.conversation-item:not(.cl-nav-item-active) :deep(.source-mark) {
+  color: color-mix(in srgb, var(--source-color) 78%, var(--cl-text));
+  background: color-mix(in srgb, var(--source-color) 12%, transparent);
+}
+.conversation-item:not(:hover, :focus-within) .star:not(.active) { opacity: 0; }
+@container (max-width: 192px) {
+  .meta-source { display: none; }
 }
 
 .row-top {
@@ -190,17 +210,11 @@ const footerText = computed(() => {
   gap: 8px;
 }
 
-.source-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  margin-top: 6px;
-}
-
 .title {
   flex: 1;
-  font-size: 13px;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--cl-text);
   line-height: 1.4;
@@ -222,6 +236,7 @@ const footerText = computed(() => {
 }
 
 .tags {
+  margin-left: 32px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -237,20 +252,25 @@ const footerText = computed(() => {
 }
 
 .context-line {
-  margin-top: 4px;
+  margin: 4px 0 0 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   line-height: 1.4;
   color: var(--cl-text-muted);
 }
 
 .meta {
-  margin-top: 6px;
+  margin: 5px 0 0 32px;
+  flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: 2px 6px;
   font-size: 12px;
   color: var(--cl-text-muted);
 }
+.meta-source { min-width: 0; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .list-footer {
   padding: 12px 16px 16px;

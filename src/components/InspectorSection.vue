@@ -20,10 +20,8 @@ defineProps<{
 
 .inspector-section-title {
   margin: 0 0 10px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--cl-text-faint);
+  color: var(--cl-text);
 }
 </style>

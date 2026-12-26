@@ -61,6 +61,7 @@ export default {
     retry: "Retry", failure: "Could not load this view.", latest: "Latest",
     year: "Jump to year", missing: "Could not read the image. Check that the original file is still available.",
   },
+  palette: { title: "Theme color", teal: "Teal", indigo: "Indigo", ocean: "Ocean" },
   appearance: {
     title: "Appearance",
     light: "Light",

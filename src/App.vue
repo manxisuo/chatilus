@@ -6,7 +6,8 @@ import { ElMessage, type InputInstance } from "element-plus";
 import en from "element-plus/es/locale/lang/en";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import ReadingSettings from "./components/ReadingSettings.vue";
-import { Expand, Fold, Filter } from "@element-plus/icons-vue";
+import PalettePicker from "./components/PalettePicker.vue";
+import { Expand, Fold, Filter, ChatLineRound, Clock, Picture, Search, Upload, More } from "@element-plus/icons-vue";
 import ConversationList from "./components/ConversationList.vue";
 import ConversationInfo from "./components/ConversationInfo.vue";
 import ImageGallery from "./components/ImageGallery.vue";
@@ -94,16 +95,18 @@ const infoHidden = ref(localStorage.getItem("chatilus-hide-info") === "1");
 const showInspector = computed(() => showRightPanel.value && !infoHidden.value);
 const preferredWidth = ref(Number(localStorage.getItem("chatilus-list-width")) || 0);
 const maxListWidth = computed(() => Math.max(210, Math.min(440,
-  width.value - (showInspector.value ? LAYOUT_WIDTHS.insight : 0) - 530)));
+  width.value - (showInspector.value ? LAYOUT_WIDTHS.insight : 0) - 620)));
 const sidebarWidth = computed(() => Math.min(maxListWidth.value, Math.max(210,
   preferredWidth.value || (compactLeftPanel.value ? LAYOUT_WIDTHS.sidebarCompact : LAYOUT_WIDTHS.sidebar))));
 const dragging = ref(false);
+let dragOffset = 0;
 function resizeSidebar(value: number) {
   preferredWidth.value = value ? Math.min(maxListWidth.value, Math.max(210, value)) : 0;
 }
 function startResize(event: PointerEvent) {
   if (event.button !== 0) return;
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  dragOffset = event.clientX - sidebarWidth.value;
   dragging.value = true;
 }
 watch(sidebarHidden, value => localStorage.setItem("chatilus-hide-list", value ? "1" : "0"));
@@ -212,19 +215,19 @@ const sourceCount = computed(() => {
 const navItems = computed(() => [
   {
     id: "chats" as const,
-    icon: "💬",
+    icon: ChatLineRound,
     label: t("nav.chats"),
     count: stats.value?.conversation_count ?? null,
   },
   {
     id: "timeline" as const,
-    icon: "🗓",
+    icon: Clock,
     label: t("nav.timeline"),
     count: stats.value?.conversation_count ?? null,
   },
   {
     id: "images" as const,
-    icon: "🖼",
+    icon: Picture,
     label: t("nav.images"),
     count: stats.value?.image_count ?? null,
   },
@@ -737,7 +740,18 @@ onMounted(async () => {
 <template>
   <el-config-provider :locale="elementLocale">
   <el-container class="app-shell">
-    <el-header class="topbar titlebar" :height="`${48}px`">
+    <nav class="nav-tabs" :aria-label="t('nav.mainViews')">
+      <div class="brand-mark" data-tauri-drag-region aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="33" height="33" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M33 32Q24 31 18 34C8 34 3 26 3 19A16 16 0 1 1 34 25L36 33Z"/><path d="M33 27C27 36 12 32 11 21C10 9 27 8 28 18C29 26 18 27 18 20Q18 17 21 17"/><path stroke-width="1.6" d="M11 21L3 18M14 14L10 6M21 12L23 4M27 16L34 13M28 22L34 24"/></svg>
+      </div>
+      <button v-for="item in navItems" :key="item.id" class="nav-tab" type="button"
+        :class="{ active: viewMode === item.id }" :aria-current="viewMode === item.id ? 'page' : undefined"
+        :title="item.label" @click="handleNavClick(item.id)">
+        <el-icon :size="21"><component :is="item.icon" /></el-icon>
+        <span class="nav-label">{{ item.label }}</span>
+      </button>
+    </nav>
+    <el-header class="topbar titlebar" height="var(--cl-toolbar-height)">
       <div class="titlebar-left">
         <div class="brand" data-tauri-drag-region>
           <strong class="brand-name" data-tauri-drag-region>Chatilus</strong>
@@ -747,42 +761,30 @@ onMounted(async () => {
           :aria-label="t('reader.sidebar')" @click="sidebarHidden = !sidebarHidden">
           <el-icon :size="17"><Expand v-if="sidebarHidden" /><Fold v-else /></el-icon>
         </button>
-        <nav class="nav-tabs" :aria-label="t('nav.mainViews')">
-          <button
-            v-for="item in navItems"
-            :key="item.id"
-            class="nav-tab"
-            :class="{ active: viewMode === item.id }"
-            type="button"
-            @click="handleNavClick(item.id)"
-          >
-            <span class="nav-label">{{ item.label }}</span>
-          </button>
-        </nav>
       </div>
+      <el-input
+        ref="searchInputRef"
+        v-model="searchQuery"
+        clearable
+        :placeholder="t('search.placeholder')"
+        class="search-input"
+        title="Ctrl+K"
+        @keyup.enter="handleSearch"
+        @keydown.esc="clearSearch"
+        @input="(value: string) => { if (!value) clearSearch(); }"
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+        <template #suffix><kbd v-if="!searchQuery">Ctrl K</kbd></template>
+      </el-input>
       <div class="titlebar-drag" data-tauri-drag-region aria-hidden="true" />
       <div class="titlebar-right">
-        <el-input
-          ref="searchInputRef"
-          v-model="searchQuery"
-          clearable
-          :placeholder="t('search.placeholder')"
-          class="search-input"
-          title="Ctrl+K"
-          @keyup.enter="handleSearch"
-          @keydown.esc="clearSearch"
-          @input="(value: string) => { if (!value) clearSearch(); }"
-        >
-          <template #prefix>
-            <span class="search-prefix" aria-hidden="true">⌕</span>
-          </template>
-        </el-input>
-        <el-button class="toolbar-btn" :loading="importing" @click="openImportWizard">
+        <PalettePicker />
+        <el-button class="toolbar-btn" :icon="Upload" :loading="importing" @click="openImportWizard">
           {{ t("common.import") }}
         </el-button>
         <el-dropdown trigger="click" @command="onMenuCommand">
           <el-button class="toolbar-btn toolbar-more" :title="t('common.more')">
-            ⋯
+            <el-icon><More /></el-icon>
           </el-button>
           <template #dropdown>
             <el-dropdown-menu class="more-menu">
@@ -982,7 +984,7 @@ onMounted(async () => {
       <div v-show="!sidebarHidden" class="splitter" role="separator" aria-orientation="vertical"
         :aria-label="t('reader.resize')" :title="t('reader.resize')" tabindex="0"
         :aria-valuenow="sidebarWidth" :aria-valuemin="210" :aria-valuemax="maxListWidth"
-        @pointerdown="startResize" @pointermove="dragging && resizeSidebar($event.clientX)"
+        @pointerdown="startResize" @pointermove="dragging && resizeSidebar($event.clientX - dragOffset)"
         @lostpointercapture="dragging = false" @dblclick="resizeSidebar(0)"
         @keydown.left.prevent="resizeSidebar(sidebarWidth - 12)" @keydown.right.prevent="resizeSidebar(sidebarWidth + 12)" />
 
@@ -992,6 +994,7 @@ onMounted(async () => {
             ref="reader"
             :key="activeId ?? 'none'"
             :conversation-id="activeId"
+            :current-question="currentQuestion"
             :visible="viewMode === 'chats'"
             @question="currentQuestion = $event"
             @manage-tags="tagDialogVisible = true"
@@ -1096,7 +1099,8 @@ onMounted(async () => {
 .app-shell {
   height: 100vh;
   height: 100dvh;
-  background: var(--cl-bg);
+  padding: 0 var(--cl-gap) var(--cl-gap) calc(var(--cl-rail-width) + var(--cl-gap));
+  background: var(--cl-canvas);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1104,22 +1108,23 @@ onMounted(async () => {
 
 .topbar {
   display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 0 0 16px;
-  min-height: var(--cl-toolbar-height);
-  border-bottom: 1px solid var(--cl-border-subtle);
-  background: var(--cl-panel-elevated);
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  margin-right: calc(-1 * var(--cl-gap));
   flex-shrink: 0;
 }
 
 .titlebar-left {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-width: 0;
-  flex-shrink: 0;
+  gap: 12px;
+  padding-left: 11px;
+  flex: 0 0 var(--cl-sidebar-width);
+}
+
+@media (max-width: 1120px) {
+  .titlebar-left { flex-basis: 180px; }
 }
 
 .titlebar-drag {
@@ -1143,74 +1148,52 @@ onMounted(async () => {
 }
 
 .brand-name {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 700;
   color: var(--cl-text);
   letter-spacing: -0.02em;
   flex-shrink: 0;
 }
 
 .nav-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--cl-bg);
-  border: 1px solid var(--cl-border-subtle);
-}
-
-.nav-tab {
-  border: none;
-  background: transparent;
-  padding: 5px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--cl-text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.nav-tab:hover {
-  color: var(--cl-text);
-  background: var(--cl-hover);
-}
-
-.nav-tab.active {
-  background: var(--cl-nav-item-active-bg);
-  color: var(--cl-text);
-  font-weight: 650;
-}
-
-.nav-label {
-  line-height: 1.2;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.sidebar-section {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--cl-rail-width);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 14px;
+  background: linear-gradient(var(--cl-rail), color-mix(in srgb, var(--cl-rail), black 15%));
+  color: #e1eaf1;
 }
-
-.sidebar-section-title {
-  padding: 4px 12px 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--cl-text-faint);
+.brand-mark {
+  height: var(--cl-toolbar-height);
+  color: var(--cl-rail-active);
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
 }
-
-.sidebar-section-title-list {
-  padding: 10px 12px 4px;
-  flex-shrink: 0;
+.brand-mark svg { pointer-events: none; }
+.nav-tab {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  transition: background .15s ease;
+}
+.nav-tab:hover { background: #ffffff19; }
+.nav-tab.active { background: var(--cl-rail-active); color: var(--cl-rail); }
+.nav-tab:focus-visible { outline-color: white; outline-offset: 2px; }
+.nav-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
 }
 
 .sidebar-list-panel {
@@ -1222,18 +1205,18 @@ onMounted(async () => {
 }
 
 .search-input {
-  width: 260px;
+  width: clamp(190px, 26vw, 420px);
+  flex-shrink: 1;
 }
-
-.search-prefix {
-  color: var(--cl-text-faint);
-  font-size: 15px;
-  line-height: 1;
+.search-input :deep(.el-input__wrapper) {
+  min-height: 35px;
+  background: var(--cl-inspector);
 }
+kbd { font: 11px "Segoe UI", sans-serif; color: var(--cl-text-muted); }
 
 .toolbar-btn {
   --el-button-bg-color: transparent;
-  --el-button-border-color: var(--cl-border);
+  --el-button-border-color: transparent;
   --el-button-text-color: var(--cl-text-muted);
   --el-button-hover-bg-color: var(--cl-hover);
   --el-button-hover-border-color: var(--cl-border);
@@ -1311,15 +1294,14 @@ onMounted(async () => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--cl-border-subtle);
+  border-radius: var(--cl-radius);
   background: var(--cl-panel);
   min-height: 0;
   overflow: hidden;
 }
 
 .sidebar-controls {
-  padding: 8px 8px 10px;
-  border-bottom: 1px solid var(--cl-border-subtle);
+  padding: 12px 12px 6px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1329,15 +1311,21 @@ onMounted(async () => {
 .sidebar-toggle, .filter-chip {
   display: inline-flex; align-items: center; justify-content: center;
   gap: 4px; cursor: pointer; background: transparent; color: var(--cl-text-muted);
-  border: 1px solid var(--cl-border); border-radius: 6px; padding: 6px; font-size: 12px;
+  border: 0; border-radius: 6px; padding: 6px 4px; font-size: 12px;
 }
-.sidebar-toggle { border: 0; }
+.sidebar-controls :deep(.el-input__wrapper) {
+  box-shadow: none;
+  background: var(--cl-inspector);
+}
+.sidebar-controls :deep(.el-input__wrapper.is-focus) {
+  box-shadow: inset 0 0 0 1px var(--cl-accent);
+}
 .sidebar-toggle:hover { background: var(--cl-hover); }
 .filter-row { display: flex; flex-wrap: wrap; gap: 4px; }
 .filter-chip { flex: 1 auto; white-space: nowrap; }
 .filter-options { display: grid; gap: 4px; }
 .filter-options .el-button { margin-top: 8px; }
-.splitter { width: 6px; margin: 0 -3px; z-index: 2; cursor: col-resize; touch-action: none; }
+.splitter { width: var(--cl-gap); flex-shrink: 0; border-radius: 6px; z-index: 2; cursor: col-resize; touch-action: none; }
 .splitter:hover, .splitter:focus-visible { background: var(--cl-search-spotlight-ring); }
 .filter-chip:hover {
   background: var(--cl-hover);
@@ -1345,9 +1333,8 @@ onMounted(async () => {
 }
 
 .filter-chip.active {
-  border-color: var(--cl-search-spotlight-ring);
   background: var(--cl-nav-item-active-bg);
-  color: var(--cl-text);
+  color: var(--cl-search-spotlight-bar);
   font-weight: 650;
 }
 
@@ -1453,6 +1440,7 @@ onMounted(async () => {
 
 .main-layout {
   display: flex;
+  gap: var(--cl-gap);
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -1460,6 +1448,8 @@ onMounted(async () => {
 }
 
 .main-layout :deep(.message-view) {
+  border-radius: var(--cl-radius);
+  overflow: hidden;
   flex: 1;
   min-width: 0;
 }

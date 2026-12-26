@@ -5,7 +5,8 @@ import { listTimeline, listTimelineMonths } from "../api";
 import TimelineMonthInsight from "./TimelineMonthInsight.vue";
 import SourcePicker from "./SourcePicker.vue";
 import type { ConversationSummary, SourceCount, TimelineMonthBucket } from "../types";
-import { KNOWN_DATA_SOURCES, sourceLabel, sourceAccentColor } from "../utils/dataSource";
+import SourceMark from "./SourceMark.vue";
+import { KNOWN_DATA_SOURCES, sourceLabel } from "../utils/dataSource";
 import { formatSourceContextSummary } from "../utils/sourceContext";
 import {
   type AppLocale,
@@ -619,11 +620,7 @@ onUnmounted(() => {
                 class="timeline-item"
                 @click="emit('openConversation', conversation.id)"
               >
-                <span
-                  class="item-source-dot"
-                  :style="{ background: sourceAccentColor(conversation.source) }"
-                  :title="sourceLabel(conversation.source)"
-                />
+                <SourceMark :source="conversation.source" />
                 <span class="col-source">{{ sourceLabel(conversation.source) }}</span>
                 <span class="col-title">{{ conversation.title }}</span>
                 <span class="col-meta">
@@ -692,10 +689,11 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--cl-panel);
+  background: transparent;
 }
 
 .timeline-body {
+  gap: var(--cl-gap);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -704,7 +702,7 @@ onUnmounted(() => {
 .timeline-sidebar {
   width: var(--cl-sidebar-width);
   flex-shrink: 0;
-  border-right: 1px solid var(--cl-border-subtle);
+  border-radius: var(--cl-radius);
   display: flex;
   flex-direction: column;
   background: var(--cl-panel);
@@ -793,6 +791,7 @@ onUnmounted(() => {
 }
 
 .timeline-feed {
+  border-radius: var(--cl-radius);
   flex: 1;
   min-width: 0;
   overflow: auto;
@@ -883,7 +882,7 @@ onUnmounted(() => {
   background: transparent;
   padding: 0 8px;
   display: grid;
-  grid-template-columns: 7px 72px minmax(0, 1fr) minmax(100px, 28%) 52px;
+  grid-template-columns: 24px 72px minmax(0, 1fr) minmax(100px, 28%) 52px;
   gap: 8px 12px;
   align-items: center;
   min-height: 48px;
@@ -900,12 +899,9 @@ onUnmounted(() => {
   opacity: 1;
 }
 
-.item-source-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  justify-self: center;
+.timeline-item :deep(.source-mark) {
+  color: color-mix(in srgb, var(--source-color) 78%, var(--cl-text));
+  background: color-mix(in srgb, var(--source-color) 12%, transparent);
 }
 
 .col-source {

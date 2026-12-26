@@ -61,6 +61,7 @@ export default {
     retry: "重试", failure: "加载失败，请重试。", latest: "最新",
     year: "跳转年份", missing: "无法读取图片，请检查原文件是否仍在原位置。",
   },
+  palette: { title: "主题色", teal: "孔雀青", indigo: "靛蓝", ocean: "深海蓝" },
   appearance: {
     title: "外观",
     light: "浅色",

@@ -40,12 +40,13 @@ const active = computed(() => props.items.find(item => item.id === props.activeI
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
-  border: 1px solid var(--cl-border);
+  border: none;
   border-radius: 6px;
   color: var(--cl-text);
-  background: var(--cl-panel-elevated);
+  background: transparent;
 }
-.source-picker:hover { border-color: var(--cl-accent); }
-.source-picker small { margin-left: auto; font-weight: 400; color: var(--cl-text-muted); }
+.source-picker:hover { background: var(--cl-hover); }
+.source-picker span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.source-picker small { margin-left: auto; padding: 2px 6px; border-radius: 6px; background: var(--cl-accent-soft); font-weight: 400; color: var(--cl-text-muted); }
 .source-options { max-height: 50vh; overflow: auto; }
 </style>

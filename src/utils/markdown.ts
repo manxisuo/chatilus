@@ -13,6 +13,10 @@ const md = new MarkdownIt({
   },
 });
 
+// Contain wide tables without scrolling the entire conversation.
+md.renderer.rules.table_open = () => '<div class="table-scroll"><table>';
+md.renderer.rules.table_close = () => "</table></div>\n";
+
 for (const rule of ["fence", "code_block"]) {
   const original = md.renderer.rules[rule]!;
   md.renderer.rules[rule] = (tokens, idx, options, env, self) => {

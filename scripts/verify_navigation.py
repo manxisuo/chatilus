@@ -198,6 +198,15 @@ def check(page):
     expect(search).to_have_value("")
     expect(page.locator(".message.highlighted")).to_contain_text("城市夜景 消息 21")
     expect(page.locator(".located-image img")).to_have_attribute("alt", "file-0")
+    pictures = page.locator(".message.highlighted .attachments img")
+    expect(pictures).to_have_count(2)
+    for image in pictures.all():
+        expect(image).to_have_js_property("complete", True)
+    assert pictures.evaluate_all("""imgs => imgs.every(img => {
+        const box = img.getBoundingClientRect(), row = img.closest('article').getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.left >= row.left && box.right <= row.right
+            && box.top >= row.top && box.bottom <= row.bottom;
+    })""")
     expect(page.locator(".located-image")).to_be_in_viewport()
 
     nav("图片")
@@ -269,7 +278,8 @@ def check_reader(page, width):
     page.wait_for_function("document.querySelector('.messages').scrollTop === 700")
     for tab in ["时间线", "图片", "对话"]:
         page.locator(".nav-tab", has_text=tab).click()
-    assert abs(panel.evaluate("el => el.scrollTop") - 700) < 3
+    restored = panel.evaluate("el => el.scrollTop")
+    assert abs(restored - 700) < 3, (width, restored)
     page.locator(".conversation-item").nth(1).click()
     expect(page.locator(".message-view h2")).to_have_text("旅行照片")
     page.locator(".conversation-item").first.click()
@@ -283,6 +293,41 @@ def check_reader(page, width):
     expect(page.locator(".import-source-card")).to_have_count(1)
     page.locator(".import-source-card").click()
     expect(page.locator(".import-method-action")).to_have_count(2)
+
+
+def check_palette(page):
+    page.reload()
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-palette", "teal")
+    rail = page.locator(".nav-tabs")
+    expect(rail).to_have_css("flex-direction", "column")
+    panel = page.locator(".messages")
+    expect(panel).to_be_visible()
+    panel.evaluate("el => el.scrollTop = 510")
+    for name, color in [("靛蓝", "indigo"), ("深海蓝", "ocean"), ("孔雀青", "teal")]:
+        button = page.get_by_role("button", name=name, exact=True)
+        button.click()
+        expect(root).to_have_attribute("data-palette", color)
+        expect(button).to_have_attribute("aria-pressed", "true")
+        assert abs(panel.evaluate("el => el.scrollTop") - 510) < 3
+        page.emulate_media(color_scheme="dark")
+        expect(root).to_have_attribute("data-theme", "dark")
+        expect(root).to_have_attribute("data-palette", color)
+        page.emulate_media(color_scheme="light")
+    page.get_by_role("button", name="靛蓝", exact=True).click()
+    page.reload()
+    expect(root).to_have_attribute("data-palette", "indigo")
+    page.get_by_role("button", name="孔雀青", exact=True).click()
+    grip = page.locator(".splitter")
+    box = grip.bounding_box()
+    x = box["x"] + box["width"] / 2
+    page.mouse.move(x, box["y"] + 30)
+    page.mouse.down()
+    page.mouse.move(x + 14, box["y"] + 30)
+    page.mouse.up()
+    expect(grip).to_have_attribute("aria-valuenow", "306")
+    grip.dblclick()
+    expect(grip).to_have_attribute("aria-valuenow", "280")
 
 
 def check_display(page):
@@ -402,6 +447,7 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(error))
             check(page)
             check_reader(page, width)
+            check_palette(page)
             check_display(page)
             assert not errors, errors
             page.close()
