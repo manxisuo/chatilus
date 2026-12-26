@@ -37,11 +37,10 @@ impl Importer for ChatGptImporter {
             importer_id: self.id().to_string(),
             source: self.source().as_str().to_string(),
             display_name: "ChatGPT".to_string(),
-            description: "OpenAI 官方数据导出（Settings → Data controls → Export）".to_string(),
+            description: "自动识别新版和旧版 ChatGPT 导出，支持历史对话、图片和语音转写。".to_string(),
             support_status: "stable".to_string(),
             support_summary: "ZIP / 解压目录".to_string(),
-            recognition_hint: "Chatilus 会查找 conversations.json 或 conversations-*.json；\
-                               可选还有 user.json、projects.json 及图片附件。"
+            recognition_hint: "选择原始 ZIP 或解压目录即可，无需选择版本。通过目录导入时，请保留原目录以便查看历史图片。"
                 .to_string(),
             methods: vec![
                 ImportMethodGuide {

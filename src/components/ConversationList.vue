@@ -31,6 +31,18 @@ function formatTime(timestamp: number | null) {
 
 const items = computed(() => props.conversations);
 
+function dayGroup(item: ConversationSummary) {
+  const stamp = item.update_time ?? item.create_time;
+  if (!stamp) return "reader.older";
+  const day = new Date(stamp * 1000);
+  const delta = Math.round((new Date().setHours(0, 0, 0, 0) - day.setHours(0, 0, 0, 0)) / 86400000);
+  if (delta === 0) return "gallery.timeGroup.today";
+  if (delta === 1) return "gallery.timeGroup.yesterday";
+  return delta > 1 && delta < 7 ? "reader.week" : "reader.older";
+}
+
+const groups = computed(() => items.value.map(dayGroup));
+
 function onToggleStar(event: Event, id: string, starred: boolean) {
   event.stopPropagation();
   emit("toggleStar", id, !starred);
@@ -72,9 +84,9 @@ const footerText = computed(() => {
     <el-skeleton v-if="loading" animated :rows="8" />
     <el-empty v-else-if="items.length === 0" :description="t('conversation.emptyList')" />
     <div v-else class="list-scroll" @scroll.passive="onScroll">
+      <template v-for="(item, i) in items" :key="item.id">
+      <div v-if="groups[i] !== groups[i - 1]" class="day-group">{{ t(groups[i]) }}</div>
       <button
-        v-for="item in items"
-        :key="item.id"
         class="conversation-item"
         :class="{
           'cl-nav-item-active': item.id === activeId,
@@ -112,6 +124,7 @@ const footerText = computed(() => {
           <span>{{ t("common.messages", { count: item.message_count }) }}</span>
         </div>
       </button>
+      </template>
       <div class="list-footer">{{ footerText }}</div>
     </div>
   </div>
@@ -129,6 +142,17 @@ const footerText = computed(() => {
   overflow: auto;
   flex: 1;
   min-height: 0;
+}
+
+.day-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cl-text-muted);
+  background: var(--cl-panel);
 }
 
 .conversation-item {

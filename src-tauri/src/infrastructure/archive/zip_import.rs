@@ -352,6 +352,29 @@ mod tests {
     }
 
     #[test]
+    fn unified_chatgpt_entry_resolves_nested_manifest_zip() {
+        use std::io::Write;
+        let base = std::env::temp_dir().join(format!("chatilus-format-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        let path = base.join("export.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+        for (name, body) in [
+            ("export_manifest.json", r#"{"version":1}"#),
+            ("conversations-000.json", "[]"),
+            ("conversation_asset_file_names.json", "{}"),
+        ] {
+            zip.start_file(format!("export/{name}"), zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        let registry = crate::infrastructure::importers::default_importer_registry();
+        let resolved = resolve_import_path_for_importer(&path, "chatgpt", &registry, None).unwrap();
+        assert_eq!(resolved.importer_id, "chatgpt-v1");
+        assert!(resolved.export_dir.ends_with("export"));
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn extracts_zip_and_finds_export_root() {
         let base = std::env::temp_dir().join(format!(
             "chatlens-zip-test-{}",

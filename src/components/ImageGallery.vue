@@ -6,7 +6,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { readImageDataUrl, listImages, countImages, type ImageKindFilter } from "../api";
 import ImageLightbox from "./ImageLightbox.vue";
 import GalleryThumb from "./GalleryThumb.vue";
-import SourceNav from "./SourceNav.vue";
+import SourcePicker from "./SourcePicker.vue";
 import InspectorSection from "./InspectorSection.vue";
 import type { ImageGalleryItem, SourceCount } from "../types";
 import {
@@ -30,7 +30,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  openConversation: [conversationId: string];
+  clearScope: [];
+  openConversation: [conversationId: string, messageId: string, path: string];
   "update:filterSource": [source: string | null];
 }>();
 
@@ -347,6 +348,7 @@ const lightboxImages = computed(() =>
   displayOrderedItems.value.map(({ item }) => ({
     path: item.path,
     fileKey: item.file_key,
+    origin: { conversationId: item.conversation_id, messageId: item.message_id },
   })),
 );
 
@@ -364,10 +366,6 @@ const lightboxCaptions = computed(() =>
     }
     return `${source} · ${item.conversation_title}`;
   }),
-);
-
-const lightboxConversationIds = computed(() =>
-  displayOrderedItems.value.map(({ item }) => item.conversation_id),
 );
 
 let imageFallbackActive = 0;
@@ -431,17 +429,20 @@ function onImageError(path: string) {
   });
 }
 
-async function refreshScopedTotal() {
+let imageRequest = 0;
+
+async function refreshScopedTotal(request: number) {
   if (!props.filterMonth && !props.filterConversationId) {
     scopedTotal.value = null;
     return;
   }
-  scopedTotal.value = await countImages(
+  const total = await countImages(
     imageKind.value,
     props.filterSource,
     props.filterMonth,
     props.filterConversationId,
   );
+  if (request === imageRequest) scopedTotal.value = total;
 }
 
 async function maybePrefetchUntilScrollable() {
@@ -468,7 +469,8 @@ async function maybePrefetchUntilScrollable() {
 
 async function loadImages(reset = true) {
   if (reset) {
-    if (loading.value) return;
+    selectedIndex.value = null;
+    loadingMore.value = false;
     loading.value = true;
     hasMore.value = true;
     clearImageSrcCache();
@@ -482,6 +484,7 @@ async function loadImages(reset = true) {
     loadingMore.value = true;
   }
 
+  const request = ++imageRequest;
   const scrollAnchor: ScrollAnchor | null =
     !reset && scrollContainerRef.value
       ? { scrollTop: scrollContainerRef.value.scrollTop }
@@ -489,7 +492,8 @@ async function loadImages(reset = true) {
 
   try {
     if (reset) {
-      await refreshScopedTotal();
+      await refreshScopedTotal(request);
+      if (request !== imageRequest) return;
     }
     const offset = nextOffset.value;
     const batch = await listImages(
@@ -500,6 +504,7 @@ async function loadImages(reset = true) {
       props.filterMonth,
       props.filterConversationId,
     );
+    if (request !== imageRequest) return;
     nextOffset.value = offset + batch.length;
 
     if (reset) {
@@ -521,19 +526,22 @@ async function loadImages(reset = true) {
           ? nextOffset.value < listTotal
           : batch.length === PAGE_SIZE;
     }
-  } finally {
-    loading.value = false;
-    loadingMore.value = false;
-
-    if (reset) {
-      await nextTick();
-      void maybePrefetchUntilScrollable();
-      return;
+  } catch (error) {
+    if (request === imageRequest) {
+      if (reset) images.value = [];
+      hasMore.value = false;
+      ElMessage.error(String(error));
     }
-
-    await nextTick();
-    scheduleScrollRestore(scrollAnchor);
+  } finally {
+    if (request === imageRequest) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
+  await nextTick();
+  if (request !== imageRequest) return;
+  if (reset) void maybePrefetchUntilScrollable();
+  else scheduleScrollRestore(scrollAnchor);
 }
 
 function onScroll() {
@@ -600,20 +608,13 @@ function openLightbox(arrayIndex: number) {
   lightboxVisible.value = true;
 }
 
-function openConversation(conversationId: string) {
-  emit("openConversation", conversationId);
+function openConversation(conversationId: string, messageId: string, path: string) {
+  emit("openConversation", conversationId, messageId, path);
 }
 
-watch(imageKind, () => {
-  loadImages(true);
-});
-
 watch(
-  () => [props.filterSource, props.filterMonth, props.filterConversationId] as const,
-  () => {
-    selectedIndex.value = null;
-    loadImages(true);
-  },
+  () => [imageKind.value, props.filterSource, props.filterMonth, props.filterConversationId] as const,
+  () => void loadImages(true),
 );
 
 onMounted(() => {
@@ -624,11 +625,9 @@ onMounted(() => {
 <template>
   <div class="image-gallery">
     <aside v-if="!filterConversationId" class="gallery-sidebar">
-      <SourceNav
+      <SourcePicker
         :items="visibleSourceNavItems"
         :active-id="filterSource"
-        :title="t('filter.sources')"
-        show-dots
         @select="emit('update:filterSource', $event)"
       />
       <div class="image-kind-filters">
@@ -653,6 +652,7 @@ onMounted(() => {
       >
         <template v-if="filterConversationId">{{ t("gallery.conversationImages") }}</template>
         <template v-else-if="filterMonth">{{ t("gallery.monthImages", { month: filterMonth }) }}</template>
+        <el-button link @click="emit('clearScope')">{{ t("reader.allPictures") }}</el-button>
       </header>
 
       <el-skeleton v-if="loading" animated :rows="8" class="loading" />
@@ -768,7 +768,11 @@ onMounted(() => {
             >
               {{ savingImage ? t("gallery.saving") : t("gallery.saveToDisk") }}
             </button>
-            <button type="button" class="cl-inspector-action" @click="openConversation(selectedImage.conversation_id)">
+            <button
+              type="button"
+              class="cl-inspector-action"
+              @click="openConversation(selectedImage.conversation_id, selectedImage.message_id, selectedImage.path)"
+            >
               {{ t("gallery.openConversation") }}
             </button>
           </div>
@@ -784,7 +788,6 @@ onMounted(() => {
       :resolve-src="imageSrc"
       :on-image-error="onImageError"
       :captions="lightboxCaptions"
-      :conversation-ids="lightboxConversationIds"
       :can-load-more="hasMore"
       :loading-more="loadingMore"
       @open-conversation="openConversation"

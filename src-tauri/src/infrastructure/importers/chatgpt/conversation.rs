@@ -396,6 +396,14 @@ fn parse_message(message: &Value) -> Option<ImportedMessage> {
     })
 }
 
+fn audio_transcription(content: &Value) -> Option<String> {
+    content
+        .get("text")
+        .and_then(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_owned)
+}
+
 fn extract_content(content: &Value) -> String {
     let content_type = content
         .get("content_type")
@@ -434,8 +442,9 @@ fn extract_content(content: &Value) -> String {
                                 .get("content_type")
                                 .and_then(|v| v.as_str())
                                 .unwrap_or_default();
-                            if part_type == "image_asset_pointer" {
-                                None
+                            if part_type == "audio_transcription" {
+                                // 语音转写与音频指针的顺序不固定，只提取已有的非空文本。
+                                audio_transcription(part)
                             } else if part_type == "text" {
                                 obj.get("text")
                                     .or_else(|| {
@@ -453,6 +462,7 @@ fn extract_content(content: &Value) -> String {
                     .join("\n")
             })
             .unwrap_or_default(),
+        "audio_transcription" => audio_transcription(content).unwrap_or_default(),
         "image_asset_pointer" => String::new(),
         "user_editable_context" => String::new(),
         other => format!("[{other}]"),
@@ -603,6 +613,59 @@ fn collect_attachment_ids(value: &Value, out: &mut Vec<String>) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn imports_voice_turns_and_ignores_empty_transcripts() {
+        let turn = |role: &str, parts: Value| json!({
+            "id": role, "author": {"role": role}, "create_time": 1719200000.5,
+            "content": {"content_type": "multimodal_text", "parts": parts}
+        });
+        let mapping = json!({
+            "a": {"message": turn("user", json!([
+                {"content_type": "real_time_user_audio_video_asset_pointer"},
+                {"content_type": "audio_transcription", "text": "你好"}
+            ]))},
+            "b": {"parent": "a", "message": turn("assistant", json!([
+                {"content_type": "audio_transcription", "text": "Hello"},
+                {"content_type": "audio_asset_pointer"}
+            ]))},
+            "c": {"parent": "b", "message": turn("user", json!([
+                {"content_type": "audio_transcription", "text": "  "},
+                {"content_type": "audio_transcription", "text": null}
+            ]))}
+        });
+        let messages = linearize_messages(mapping.as_object().unwrap(), "c");
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "你好");
+        assert_eq!(messages[0].create_time, Some(1719200000.5));
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[1].content, "Hello");
+        assert!(messages.iter().all(|m| m.attachments.is_empty()));
+    }
+
+    #[test]
+    fn extracts_standalone_transcription_without_placeholders() {
+        let transcript = json!({"content_type": "audio_transcription", "text": "语音"});
+        assert_eq!(extract_content(&transcript), "语音");
+        assert_eq!(extract_content(&json!({"content_type": "audio_transcription"})), "");
+    }
+
+    #[test]
+    fn keeps_transcripts_in_order_with_text_and_images() {
+        let message = parse_message(&json!({
+            "id": "mixed", "author": {"role": "user"},
+            "content": {"content_type": "multimodal_text", "parts": [
+                "开始", {"content_type": "audio_transcription", "text": "第一段"},
+                {"content_type": "image_asset_pointer", "asset_pointer": "file-image"},
+                {"content_type": "audio_transcription", "text": "第二段"},
+                {"content_type": "text", "text": "结束"}
+            ]}
+        })).unwrap();
+        assert_eq!(message.content, "开始\n第一段\n第二段\n结束");
+        assert_eq!(message.attachments.len(), 1);
+        assert_eq!(message.attachments[0].pointer, "file-image");
+    }
 
     #[test]
     fn skips_non_image_message_attachments() {

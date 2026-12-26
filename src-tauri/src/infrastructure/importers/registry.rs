@@ -96,8 +96,18 @@ impl ImporterRegistry {
     ) -> AppResult<ImportDetectResult> {
         use super::chatgpt::find_conversation_files;
 
+        // 统一入口仅在 ChatGPT 的两种格式之间自动选择，沿用 ZIP 和目录的同一识别路径。
+        if importer.id() == "chatgpt" {
+            if let Some(v1) = self.by_id("chatgpt-v1") {
+                let detected = v1.detect(input)?;
+                if detected.matched {
+                    return Ok(detected);
+                }
+            }
+            return importer.detect(input);
+        }
         let matched = match importer.id() {
-            "chatgpt" | "chatgpt-v1" => find_conversation_files(&input.path).is_ok(),
+            "chatgpt-v1" => find_conversation_files(&input.path).is_ok(),
             _ => importer.detect(input)?.matched,
         };
 
@@ -151,7 +161,6 @@ impl ImporterRegistry {
         use super::import_guide_enrich::enrich_import_guide;
 
         const ORDER: &[&str] = &[
-            "chatgpt-v1",
             "chatgpt",
             "deepseek",
             "copilot",
@@ -216,13 +225,12 @@ mod tests {
     }
 
     #[test]
-    fn list_import_guides_returns_all_importers_in_order() {
+    fn list_import_guides_shows_one_entry_per_source() {
         let registry = default_importer_registry();
         let guides = registry.list_import_guides();
         assert_eq!(
             guides.iter().map(|guide| guide.importer_id.as_str()).collect::<Vec<_>>(),
             vec![
-                "chatgpt-v1",
                 "chatgpt",
                 "deepseek",
                 "copilot",
@@ -256,18 +264,15 @@ mod tests {
     }
 
     #[test]
-    fn user_selected_legacy_importer_accepts_manifest_v1_export() {
-        let dir = PathBuf::from(r"D:\Personal\ChatGPT数据下载\2026-06-26");
-        if !dir.is_dir() {
-            return;
-        }
-
+    fn unified_chatgpt_entry_routes_both_formats() {
         let registry = default_importer_registry();
-        let result = registry
-            .detect_with_importer(&dir, "chatgpt", true)
-            .expect("detect");
-        assert!(result.matched);
-        assert_eq!(result.importer_id, "chatgpt");
+        let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        for (name, expected) in [("chatgpt-export", "chatgpt"), ("chatgpt-export-v1", "chatgpt-v1")] {
+            let (_, result) = registry
+                .find_export_root_for_importer(&fixtures.join(name), "chatgpt")
+                .expect("detect");
+            assert_eq!(result.importer_id, expected);
+        }
     }
 
     #[test]

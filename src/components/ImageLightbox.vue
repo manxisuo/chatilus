@@ -7,6 +7,7 @@ import { promptAndSaveImage } from "../utils/saveImage";
 export interface GalleryImage {
   path: string;
   fileKey: string;
+  origin?: { conversationId: string; messageId: string };
 }
 
 const props = withDefaults(
@@ -17,7 +18,6 @@ const props = withDefaults(
     resolveSrc: (path: string) => string;
     onImageError?: (path: string) => void;
     captions?: string[];
-    conversationIds?: string[];
     canLoadMore?: boolean;
     loadingMore?: boolean;
   }>(),
@@ -29,7 +29,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   "update:visible": [value: boolean];
-  openConversation: [conversationId: string];
+  openConversation: [conversationId: string, messageId: string, path: string];
   loadMore: [];
 }>();
 
@@ -50,13 +50,10 @@ const counterText = computed(() => {
   return `${currentIndex.value + 1} / ${props.images.length}`;
 });
 
-const currentConversationId = computed(
-  () => props.conversationIds?.[currentIndex.value] ?? null,
-);
-
 function openConversation() {
-  if (!currentConversationId.value) return;
-  emit("openConversation", currentConversationId.value);
+  const image = currentImage.value;
+  if (!image?.origin) return;
+  emit("openConversation", image.origin.conversationId, image.origin.messageId, image.path);
   close();
 }
 
@@ -205,7 +202,7 @@ onUnmounted(() => {
               {{ saving ? t("gallery.saving") : t("gallery.saveToDisk") }}
             </button>
             <button
-              v-if="currentConversationId"
+              v-if="currentImage?.origin"
               type="button"
               class="open-conv-btn"
               @click="openConversation"

@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { listTimeline, listTimelineMonths } from "../api";
 import TimelineMonthInsight from "./TimelineMonthInsight.vue";
-import SourceNav from "./SourceNav.vue";
+import SourcePicker from "./SourcePicker.vue";
 import type { ConversationSummary, SourceCount, TimelineMonthBucket } from "../types";
 import { KNOWN_DATA_SOURCES, sourceLabel, sourceAccentColor } from "../utils/dataSource";
 import { formatSourceContextSummary } from "../utils/sourceContext";
@@ -534,11 +534,9 @@ onUnmounted(() => {
   <div class="timeline-view">
     <div class="timeline-body">
       <aside class="timeline-sidebar">
-        <SourceNav
+        <SourcePicker
           :items="visibleSourceNavItems"
           :active-id="filterSource"
-          :title="t('filter.sources')"
-          show-dots
           @select="setFilterSource"
         />
         <div class="sidebar-divider" />
@@ -796,8 +794,8 @@ onUnmounted(() => {
   margin-top: 28px;
 }
 
-.timeline-sidebar :deep(.source-nav-list) {
-  padding: 8px 8px 0;
+.timeline-sidebar :deep(.source-picker) {
+  margin: 8px;
 }
 
 .section-header {

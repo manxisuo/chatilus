@@ -1,0 +1,115 @@
+import { nextTick, onBeforeUnmount, onMounted, watch, type Ref } from "vue";
+
+interface Position {
+  conversation: string;
+  anchor: string;
+  offset: number;
+  scrollTop: number;
+}
+
+const key = "chatilus-reading-positions";
+function readPositions(): Position[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+// 仅保留最近 100 个会话的定位信息，不写入消息正文。
+export function useReadingPosition(
+  conversation: string | null,
+  container: Ref<HTMLElement | null>,
+  hasTarget: () => boolean,
+  onQuestion: (id: string) => void,
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let frame = 0;
+  let position: Position | undefined;
+  let question: string | undefined;
+  let observer: ResizeObserver | undefined;
+  let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function stopRestore() {
+    observer?.disconnect();
+    observer = undefined;
+    clearTimeout(restoreTimer);
+  }
+
+  function save() {
+    if (!position) return;
+    try {
+      const rest = readPositions().filter(item => item.conversation !== conversation);
+      localStorage.setItem(key, JSON.stringify([position, ...rest.slice(0, 99)]));
+    } catch {
+      // 存储空间不足时仍可正常阅读。
+    }
+  }
+
+  function measure() {
+    const el = container.value;
+    if (!conversation || !el?.clientHeight) return;
+    const top = el.getBoundingClientRect().top;
+    const articles = el.getElementsByTagName("article");
+    if (!articles.length) return;
+    let low = 0, high = articles.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (articles[mid].getBoundingClientRect().bottom <= top + 12) low = mid + 1;
+      else high = mid;
+    }
+    const anchor = articles[low];
+    position = { conversation, anchor: anchor.id, offset: anchor.getBoundingClientRect().top - top, scrollTop: el.scrollTop };
+    let index = low;
+    while (index >= 0 && !articles[index].classList.contains("user")) index--;
+    const id = articles[index]?.id.slice("message-".length) ?? "";
+    if (id !== question) {
+      question = id;
+      onQuestion(id);
+    }
+  }
+
+  function onScroll() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(measure);
+    clearTimeout(timer);
+    timer = setTimeout(save, 300);
+  }
+
+  watch(container, async el => {
+    stopRestore();
+    if (!el || !conversation) return;
+    await nextTick();
+    if (el !== container.value) return;
+    const saved = position ?? readPositions().find(item => item.conversation === conversation);
+    if (saved && !hasTarget()) {
+      const anchor = document.getElementById(saved.anchor);
+      const restore = () => {
+        if (hasTarget() || !el.clientHeight) return;
+        if (anchor && el.contains(anchor)) {
+          el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset;
+        } else el.scrollTop = saved.scrollTop;
+      };
+      restore();
+      observer = new ResizeObserver(restore);
+      for (const image of el.querySelectorAll("img")) observer.observe(image);
+      restoreTimer = setTimeout(stopRestore, 3000);
+    }
+    measure();
+  }, { flush: "post" });
+
+  function flush() {
+    measure();
+    save();
+  }
+  onMounted(() => window.addEventListener("pagehide", flush));
+  onBeforeUnmount(() => {
+    window.removeEventListener("pagehide", flush);
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    stopRestore();
+    flush();
+  });
+  return { onScroll, stopRestore };
+}

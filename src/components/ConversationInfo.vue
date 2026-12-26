@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, withDefaults } from "vue";
+import { computed, ref, watch, withDefaults } from "vue";
+import { Close } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import InspectorSection from "./InspectorSection.vue";
 import type { ConversationSummary, MessageView } from "../types";
@@ -11,12 +12,30 @@ const props = withDefaults(
   defineProps<{
     conversation: ConversationSummary;
     messages: MessageView[];
+    currentQuestion: string;
     variant?: "panel" | "drawer";
   }>(),
   { variant: "panel" },
 );
 
 const { t, locale } = useI18n();
+const emit = defineEmits<{ jump: [id: string, path?: string]; hide: [] }>();
+const tabs = ["info", "outline", "assets"] as const;
+const tab = ref<typeof tabs[number]>("info");
+const questions = computed(() => props.messages.filter(m => m.role === "user" && (m.content.trim() || m.attachments.length)));
+const files = computed(() => props.messages.flatMap((m, i) =>
+  m.attachments.map(a => ({ id: m.id, number: i + 1, ...a }))));
+const outline = ref<HTMLElement>();
+watch([tab, () => props.currentQuestion], () => {
+  const list = outline.value;
+  const active = list?.querySelector<HTMLElement>('[aria-current="true"]');
+  if (!list || !active) return;
+  const bounds = list.getBoundingClientRect();
+  const item = active.getBoundingClientRect();
+  if (item.top < bounds.top || item.bottom > bounds.bottom) {
+    list.scrollTop += item.top - bounds.top - bounds.height / 3;
+  }
+}, { flush: "post" });
 
 function formatTime(timestamp: number | null) {
   return formatDateTime(timestamp, locale.value as AppLocale);
@@ -53,8 +72,33 @@ const timeSpan = computed(() => {
     :class="{ drawer: variant === 'drawer' }"
     :aria-label="t('conversation.infoAria')"
   >
-    <h3 v-if="variant !== 'drawer'" class="panel-title">{{ t("conversation.info") }}</h3>
-
+    <div class="panel-tabs">
+      <button v-for="name in tabs" :key="name" type="button" :aria-pressed="tab === name"
+        @click="tab = name">{{ t('reader.' + name) }}</button>
+      <button v-if="variant !== 'drawer'" type="button" :aria-label="t('reader.hide')" @click="emit('hide')">
+        <el-icon><Close /></el-icon>
+      </button>
+    </div>
+    <div v-if="tab === 'outline'" ref="outline" class="panel-body">
+      <p v-if="!questions.length">{{ t("reader.noOutline") }}</p>
+      <button v-for="(q, i) in questions" :key="q.id" class="outline-row" type="button"
+        :aria-current="q.id === currentQuestion" :title="q.content.slice(0, 300)"
+        @click="emit('jump', q.id)">
+        <small>{{ i + 1 }}</small>
+        <span>{{ q.content.trim().slice(0, 150) || t("reader.imageQuestion") }}</span>
+      </button>
+    </div>
+    <div v-else-if="tab === 'assets'" class="panel-body">
+      <p v-if="!files.length">{{ t("reader.noAssets") }}</p>
+      <button v-for="(file, i) in files" :key="file.id + file.path" class="outline-row"
+        type="button" :title="file.file_key" @click="emit('jump', file.id, file.path)">
+        <small>{{ i + 1 }}</small>
+        <span>{{ t("reader.msg", { n: file.number }) }} · {{ t("gallery.source." + (file.source === "unknown" ? "image" : file.source)) }}
+          <small>{{ file.file_key }}</small>
+        </span>
+      </button>
+    </div>
+    <div v-else class="panel-body">
     <InspectorSection :title="t('conversation.sectionBasic')">
       <dl class="cl-inspector-props">
         <div class="cl-inspector-row">
@@ -122,6 +166,7 @@ const timeSpan = computed(() => {
         </div>
       </dl>
     </InspectorSection>
+    </div>
   </aside>
 </template>
 
@@ -131,18 +176,27 @@ const timeSpan = computed(() => {
   flex-shrink: 0;
   border-left: 1px solid var(--cl-border-subtle);
   background: var(--cl-panel);
-  padding: 16px;
-  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
 }
 
-.panel-title {
-  margin: 0 0 12px;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--cl-text-faint);
+.panel-tabs { display: flex; gap: 4px; padding-bottom: 10px; }
+.panel-tabs button, .outline-row {
+  color: var(--cl-text-muted); background: transparent; border: none; cursor: pointer;
+  border-radius: 6px; padding: 7px; font-size: 13px;
 }
+.panel-tabs button[aria-pressed] { flex: 1; }
+.panel-tabs button:hover, .outline-row:hover { background: var(--cl-hover); }
+.panel-tabs button[aria-pressed=true], .outline-row[aria-current=true] {
+  color: var(--cl-text); background: var(--cl-nav-item-active-bg); font-weight: 600;
+}
+.panel-body { overflow: auto; color: var(--cl-text-muted); font-size: 13px; }
+.outline-row { display: flex; gap: 10px; width: 100%; text-align: left; line-height: 1.6; margin: 3px 0; }
+.outline-row small { display: block; min-width: 18px; font-variant-numeric: tabular-nums; }
+.outline-row span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
 .source-value {
   display: inline-flex;

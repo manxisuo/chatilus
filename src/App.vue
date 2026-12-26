@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, reactive, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { save } from "@tauri-apps/plugin-dialog";
 import { ElMessage, type InputInstance } from "element-plus";
 import en from "element-plus/es/locale/lang/en";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
+import { Expand, Fold, Filter } from "@element-plus/icons-vue";
 import ConversationList from "./components/ConversationList.vue";
 import ConversationInfo from "./components/ConversationInfo.vue";
 import ImageGallery from "./components/ImageGallery.vue";
-import SourceNav from "./components/SourceNav.vue";
+import SourcePicker from "./components/SourcePicker.vue";
 import WindowControls from "./components/WindowControls.vue";
 import MessageView from "./components/MessageView.vue";
 import TimelineView from "./components/TimelineView.vue";
@@ -67,7 +68,14 @@ const stats = ref<DatabaseStats | null>(null);
 const listQuery = ref("");
 const searchQuery = ref("");
 const searchMode = ref(false);
+const searchLoading = ref(false);
+const searchError = ref("");
+let searchRequest = 0;
+let listRequest = 0;
+let starredRequest = 0;
+let filterTimer: ReturnType<typeof setTimeout> | undefined;
 const activeSearchHitId = ref<string | null>(null);
+const highlightedImage = ref<string | null>(null);
 const starredOnly = ref(false);
 const starredMessagesMode = ref(false);
 const filterHasImages = ref(false);
@@ -79,7 +87,65 @@ const tagDialogVisible = ref(false);
 const viewMode = ref<"chats" | "timeline" | "images">("chats");
 const galleryMonth = ref<string | null>(null);
 const galleryConversationId = ref<string | null>(null);
-const { showRightPanel, compactLeftPanel } = useLayoutBreakpoints();
+const { showRightPanel, compactLeftPanel, width } = useLayoutBreakpoints();
+const sidebarHidden = ref(localStorage.getItem("chatilus-hide-list") === "1");
+const infoHidden = ref(localStorage.getItem("chatilus-hide-info") === "1");
+const showInspector = computed(() => showRightPanel.value && !infoHidden.value);
+const preferredWidth = ref(Number(localStorage.getItem("chatilus-list-width")) || 0);
+const maxListWidth = computed(() => Math.max(210, Math.min(440,
+  width.value - (showInspector.value ? LAYOUT_WIDTHS.insight : 0) - 530)));
+const sidebarWidth = computed(() => Math.min(maxListWidth.value, Math.max(210,
+  preferredWidth.value || (compactLeftPanel.value ? LAYOUT_WIDTHS.sidebarCompact : LAYOUT_WIDTHS.sidebar))));
+const dragging = ref(false);
+function resizeSidebar(value: number) {
+  preferredWidth.value = value ? Math.min(maxListWidth.value, Math.max(210, value)) : 0;
+}
+function startResize(event: PointerEvent) {
+  if (event.button !== 0) return;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  dragging.value = true;
+}
+watch(sidebarHidden, value => localStorage.setItem("chatilus-hide-list", value ? "1" : "0"));
+watch(infoHidden, value => localStorage.setItem("chatilus-hide-info", value ? "1" : "0"));
+watch([preferredWidth, dragging], ([value, moving]) => {
+  if (!moving) localStorage.setItem("chatilus-list-width", String(value));
+});
+const timelineSource = ref<string | null>(null);
+const gallerySource = ref<string | null>(null);
+const jumpVersion = ref(0);
+const filterCount = computed(() => [filterHasImages.value, filterHasCode.value,
+  filterHasAttachments.value, filterTagId.value != null].filter(Boolean).length);
+function resetFilters() {
+  filterHasImages.value = filterHasCode.value = filterHasAttachments.value = false;
+  filterTagId.value = null;
+}
+const visited = reactive({ chats: true, images: false, timeline: false });
+const reader = ref<InstanceType<typeof MessageView>>();
+const currentQuestion = ref("");
+function jumpToMessage(id: string, path?: string) {
+  conversationInfoDrawerVisible.value = false;
+  reader.value?.jumpTo(id, path);
+}
+function toggleDetails() {
+  if (showRightPanel.value) infoHidden.value = !infoHidden.value;
+  else conversationInfoDrawerVisible.value = true;
+}
+function onShortcut(event: KeyboardEvent) {
+  if (event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey ||
+      document.querySelector('.el-overlay:not([style*="display: none"]), .lightbox')) return;
+  const key = event.key.toLowerCase();
+  if (key === "k") {
+    event.preventDefault();
+    searchInputRef.value?.focus();
+    searchInputRef.value?.select();
+  } else if (viewMode.value === "chats" && key === "f" && messages.value.length) {
+    event.preventDefault();
+    reader.value?.openFind();
+  } else if (viewMode.value === "chats" && key === "b") {
+    event.preventDefault();
+    sidebarHidden.value = !sidebarHidden.value;
+  }
+}
 const conversationInfoDrawerVisible = ref(false);
 const insightPanelWidth = LAYOUT_WIDTHS.insight;
 const searchInputRef = ref<InputInstance>();
@@ -107,14 +173,10 @@ const {
   pickImportPath,
 } = useImportFlow({
   onImported: async () => {
-    searchMode.value = false;
-    searchQuery.value = "";
-    searchHits.value = [];
-    activeSearchHitId.value = null;
+    clearSearch();
     await refreshStats();
     await refreshTags();
-    await loadConversations();
-    activeId.value = conversations.value[0]?.id ?? null;
+    await loadConversations(true, true);
   },
 });
 
@@ -264,20 +326,25 @@ async function refreshTags() {
 }
 
 async function loadStarredMessages() {
+  const request = ++starredRequest;
   starredMessagesLoading.value = true;
   try {
-    starredMessageHits.value = await listStarredMessages({
+    const hits = await listStarredMessages({
       source: filterSource.value,
       limit: 500,
     });
+    if (request === starredRequest) starredMessageHits.value = hits;
+  } catch (error) {
+    if (request === starredRequest) ElMessage.error(String(error));
   } finally {
-    starredMessagesLoading.value = false;
+    if (request === starredRequest) starredMessagesLoading.value = false;
   }
 }
 
-async function loadConversations(reset = true) {
+async function loadConversations(reset = true, selectFirst = false) {
   if (reset) {
-    if (listLoading.value) return;
+    clearTimeout(filterTimer);
+    loadingMore.value = false;
     listLoading.value = true;
     listOffset.value = 0;
     hasMoreConversations.value = true;
@@ -288,6 +355,10 @@ async function loadConversations(reset = true) {
     loadingMore.value = true;
   }
 
+  const request = ++listRequest;
+  const selected = activeId.value;
+  const resume = !selected && !selectFirst && !conversations.value.length && !listQuery.value && !filterSource.value
+    ? localStorage.getItem("chatilus-last-conversation") : null;
   try {
     const batch = await listConversations({
       query: listQuery.value.trim() || undefined,
@@ -301,6 +372,7 @@ async function loadConversations(reset = true) {
       offset: listOffset.value,
     });
 
+    if (request !== listRequest) return;
     if (reset) {
       conversations.value = batch;
     } else {
@@ -316,38 +388,32 @@ async function loadConversations(reset = true) {
 
     if (
       reset &&
-      activeId.value &&
-      !conversations.value.some((item) => item.id === activeId.value)
+      viewMode.value === "chats" &&
+      !searchMode.value &&
+      !starredMessagesMode.value &&
+      selected === activeId.value &&
+      !activeSearchHitId.value &&
+      (selectFirst || !conversations.value.some((item) => item.id === selected))
     ) {
-      activeId.value = conversations.value[0]?.id ?? null;
+      activeId.value = conversations.value.find(c => c.id === resume)?.id ?? conversations.value[0]?.id ?? null;
+    }
+  } catch (error) {
+    if (request === listRequest) {
+      if (reset) conversations.value = [];
+      hasMoreConversations.value = false;
+      ElMessage.error(String(error));
     }
   } finally {
-    listLoading.value = false;
-    loadingMore.value = false;
+    if (request === listRequest) {
+      listLoading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
 async function loadMoreConversations() {
   await loadConversations(false);
 }
-
-async function loadMessages(conversationId: string) {
-  messageLoading.value = true;
-  try {
-    messages.value = await getMessages(conversationId);
-  } finally {
-    messageLoading.value = false;
-  }
-}
-
-async function ensureConversationSummary(conversationId: string) {
-  if (conversations.value.some((item) => item.id === conversationId)) {
-    fetchedConversation.value = null;
-    return;
-  }
-  fetchedConversation.value = await getConversation(conversationId);
-}
-
 
 function handleImportReportOpenTimeline() {
   viewMode.value = "timeline";
@@ -362,9 +428,14 @@ function handleImportReportStartSearch() {
 
 
 function clearSearch() {
+  searchRequest++;
+  searchLoading.value = false;
+  searchError.value = "";
+  searchQuery.value = "";
   searchMode.value = false;
   searchHits.value = [];
   activeSearchHitId.value = null;
+  highlightedImage.value = null;
 }
 
 function toggleStarredOnlyFilter() {
@@ -380,41 +451,51 @@ async function toggleStarredMessagesFilter() {
   starredMessagesMode.value = next;
   if (next) {
     starredOnly.value = false;
-    searchMode.value = false;
-    searchHits.value = [];
-    activeSearchHitId.value = null;
+    clearSearch();
     await loadStarredMessages();
+  } else {
+    await loadConversations();
   }
 }
 
-async function handleSearch() {
+async function handleSearch(event: KeyboardEvent) {
+  if (event.isComposing) return;
   const query = searchQuery.value.trim();
   if (!query) {
-    searchMode.value = false;
-    searchHits.value = [];
-    activeSearchHitId.value = null;
+    clearSearch();
     return;
   }
 
+  sidebarHidden.value = false;
+  const request = ++searchRequest;
+  viewMode.value = "chats";
   searchMode.value = true;
   starredMessagesMode.value = false;
-  searchHits.value = await searchMessages(query);
+  searchHits.value = [];
+  searchError.value = "";
+  searchLoading.value = true;
   activeSearchHitId.value = null;
+  highlightedImage.value = null;
+  try {
+    const hits = await searchMessages(query);
+    if (request === searchRequest) searchHits.value = hits;
+  } catch (error) {
+    if (request === searchRequest) searchError.value = String(error);
+  } finally {
+    if (request === searchRequest) searchLoading.value = false;
+  }
 }
 
 function selectConversation(id: string) {
-  searchMode.value = false;
+  clearSearch();
   starredMessagesMode.value = false;
-  activeSearchHitId.value = null;
   viewMode.value = "chats";
   activeId.value = id;
 }
 
 function handleNavClick(id: (typeof navItems.value)[number]["id"]) {
-  if (id === "images") {
-    galleryMonth.value = null;
-    galleryConversationId.value = null;
-  }
+  if (id === "timeline" && !visited.timeline) timelineSource.value = filterSource.value;
+  if (id === "images" && !visited.images) gallerySource.value = filterSource.value;
   viewMode.value = id;
 }
 
@@ -423,27 +504,29 @@ function clearGalleryScope() {
   galleryConversationId.value = null;
 }
 
-function openConversationFromGallery(conversationId: string) {
-  clearGalleryScope();
-  viewMode.value = "chats";
-  activeId.value = conversationId;
+function openConversationFromGallery(conversationId: string, messageId: string, path: string) {
+  selectConversation(conversationId);
+  jumpVersion.value++;
+  activeSearchHitId.value = messageId || null;
+  highlightedImage.value = path;
 }
 
 function openConversationFromTimeline(conversationId: string, messageId?: string) {
-  searchMode.value = false;
-  starredMessagesMode.value = false;
+  selectConversation(conversationId);
+  jumpVersion.value++;
   activeSearchHitId.value = messageId ?? null;
-  viewMode.value = "chats";
-  activeId.value = conversationId;
 }
 
 function openGalleryFromTimeline(options: { month?: string; conversationId?: string }) {
+  gallerySource.value = timelineSource.value;
   galleryMonth.value = options.month ?? null;
   galleryConversationId.value = options.conversationId ?? null;
   viewMode.value = "images";
 }
 
 function openSearchHit(hit: SearchHit) {
+  jumpVersion.value++;
+  highlightedImage.value = null;
   activeSearchHitId.value = hit.message_id;
   activeId.value = hit.conversation_id;
 }
@@ -470,16 +553,13 @@ function searchHitRoleLabel(hit: SearchHit) {
 }
 
 async function toggleConversationStar() {
-  if (!displayConversation.value) return;
-  const next = !displayConversation.value.is_starred;
-  await setConversationStarred(displayConversation.value.id, next);
-  if (activeConversation.value) {
-    activeConversation.value.is_starred = next;
-  } else if (fetchedConversation.value) {
-    fetchedConversation.value.is_starred = next;
-  }
+  const conversation = displayConversation.value;
+  if (!conversation) return;
+  const next = !conversation.is_starred;
+  await setConversationStarred(conversation.id, next);
+  conversation.is_starred = next;
   await refreshStats();
-  await loadConversations();
+  if (activeId.value === conversation.id && starredOnly.value) await loadConversations();
 }
 
 async function toggleConversationStarFromList(id: string, starred: boolean) {
@@ -503,9 +583,10 @@ async function toggleMessageStar(messageId: string, starred: boolean) {
 }
 
 async function handleExportMarkdown() {
-  if (!displayConversation.value) return;
+  const conversation = displayConversation.value;
+  if (!conversation) return;
 
-  const defaultName = `${displayConversation.value.title.replace(/[\\/:*?"<>|]/g, "_")}.md`;
+  const defaultName = `${conversation.title.replace(/[\\/:*?"<>|]/g, "_")}.md`;
   const outputPath = await save({
     defaultPath: defaultName,
     filters: [{ name: "Markdown", extensions: ["md"] }],
@@ -517,7 +598,7 @@ async function handleExportMarkdown() {
   exporting.value = true;
   try {
     const result = await exportConversationMarkdown(
-      displayConversation.value.id,
+      conversation.id,
       outputPath,
     );
     ElMessage.success(t("conversation.exportSuccess", { count: result.message_count }));
@@ -553,29 +634,44 @@ async function handleDeleteTag(tagId: number) {
 }
 
 async function handleSaveTags(tagIds: number[]) {
-  if (!displayConversation.value) return;
+  const conversation = displayConversation.value;
+  if (!conversation) return;
   try {
-    const tagNames = await setConversationTags(displayConversation.value.id, tagIds);
-    if (activeConversation.value) {
-      activeConversation.value.tags = tagNames;
-    } else if (fetchedConversation.value) {
-      fetchedConversation.value.tags = tagNames;
-    }
+    conversation.tags = await setConversationTags(conversation.id, tagIds);
     await refreshTags();
-    await loadConversations();
+    if (activeId.value === conversation.id && filterTagId.value != null) await loadConversations();
     ElMessage.success(t("tags.updated"));
   } catch (error) {
     ElMessage.error(String(error));
   }
 }
 
-watch(activeId, async (id) => {
+watch(activeId, async (id, _previous, onCleanup) => {
   conversationInfoDrawerVisible.value = false;
-  if (id) {
-    await Promise.all([loadMessages(id), ensureConversationSummary(id)]);
-  } else {
-    messages.value = [];
-    fetchedConversation.value = null;
+  currentQuestion.value = "";
+  messages.value = [];
+  fetchedConversation.value = null;
+  messageLoading.value = !!id;
+  if (!id) return;
+
+  // 即使连续选择 A → B → A，也只允许最后一次请求更新正文和摘要。
+  let current = true;
+  onCleanup(() => {
+    current = false;
+  });
+  try {
+    const [body, summary] = await Promise.all([
+      getMessages(id),
+      activeConversation.value ?? getConversation(id),
+    ]);
+    if (!current) return;
+    fetchedConversation.value = summary;
+    if (summary) localStorage.setItem("chatilus-last-conversation", id);
+    messages.value = body;
+  } catch (error) {
+    if (current) ElMessage.error(String(error));
+  } finally {
+    if (current) messageLoading.value = false;
   }
 });
 
@@ -585,34 +681,49 @@ watch(showRightPanel, (visible) => {
   }
 });
 
-watch(viewMode, () => {
+watch(viewMode, (mode) => {
+  visited[mode] = true;
   conversationInfoDrawerVisible.value = false;
 });
 
 watch(
   [listQuery, starredOnly, filterHasImages, filterHasCode, filterHasAttachments, filterTagId, filterSource],
-  async () => {
-  if (starredMessagesMode.value) {
-    await loadStarredMessages();
-    return;
-  }
-  if (!searchMode.value) {
-    await loadConversations();
-  }
-});
+  ([query], [previousQuery]) => {
+    if (starredMessagesMode.value) {
+      void loadStarredMessages();
+      return;
+    }
+    if (viewMode.value === "chats" && !searchMode.value) {
+      activeSearchHitId.value = null;
+      highlightedImage.value = null;
+    }
+    if (query !== previousQuery && query.trim()) {
+      // 在防抖窗口内就废弃旧列表和分页请求，避免旧结果短暂覆盖新条件。
+      listRequest++;
+      listLoading.value = true;
+      loadingMore.value = false;
+      clearTimeout(filterTimer);
+      filterTimer = setTimeout(() => void loadConversations(), 200);
+    } else {
+      void loadConversations();
+    }
+  },
+);
 
 let removeKeyboardShortcuts: (() => void) | undefined;
 
 onUnmounted(() => {
+  clearTimeout(filterTimer);
+  window.removeEventListener("keydown", onShortcut);
   removeKeyboardShortcuts?.();
 });
 
 onMounted(async () => {
+  window.addEventListener("keydown", onShortcut);
   removeKeyboardShortcuts = installDesktopBehaviors();
   await refreshStats();
   await refreshTags();
   await loadConversations();
-  activeId.value = conversations.value[0]?.id ?? null;
 });
 </script>
 
@@ -624,6 +735,11 @@ onMounted(async () => {
         <div class="brand" data-tauri-drag-region>
           <strong class="brand-name" data-tauri-drag-region>Chatilus</strong>
         </div>
+        <button v-if="viewMode === 'chats'" class="sidebar-toggle" type="button"
+          :title="t('reader.sidebar') + ' · Ctrl+B'" :aria-expanded="!sidebarHidden"
+          :aria-label="t('reader.sidebar')" @click="sidebarHidden = !sidebarHidden">
+          <el-icon :size="17"><Expand v-if="sidebarHidden" /><Fold v-else /></el-icon>
+        </button>
         <nav class="nav-tabs" :aria-label="t('nav.mainViews')">
           <button
             v-for="item in navItems"
@@ -645,8 +761,10 @@ onMounted(async () => {
           clearable
           :placeholder="t('search.placeholder')"
           class="search-input"
+          title="Ctrl+K"
           @keyup.enter="handleSearch"
-          @clear="clearSearch"
+          @keydown.esc="clearSearch"
+          @input="(value: string) => { if (!value) clearSearch(); }"
         >
           <template #prefix>
             <span class="search-prefix" aria-hidden="true">⌕</span>
@@ -727,109 +845,35 @@ onMounted(async () => {
       @pick-path="pickImportPath"
       @import-detected="importFromDetectedPath"
     />
-    <el-container v-if="viewMode === 'chats'" class="body">
-      <el-aside
-        class="sidebar"
-        :class="{ compact: compactLeftPanel }"
-        :style="{
-          width: compactLeftPanel
-            ? 'var(--cl-sidebar-width-compact)'
-            : 'var(--cl-sidebar-width)',
-        }"
-      >
-        <div v-if="!searchMode && !starredMessagesMode" class="sidebar-controls">
-          <SourceNav
-            :items="visibleSourceNavItems"
-            :active-id="filterSource"
-            :title="t('filter.sources')"
-            show-dots
-            @select="filterSource = $event"
-          />
-
-          <div class="sidebar-section">
-            <div class="sidebar-section-title">{{ t("filter.filters") }}</div>
-          <el-input
-            v-model="listQuery"
-            clearable
-            size="small"
-            :placeholder="t('filter.filterTitle')"
-          />
-
-          <div class="filter-row">
-            <div class="filter-chips">
-              <button
-                type="button"
-                class="filter-chip"
-                :class="{ active: starredOnly }"
-                @click="toggleStarredOnlyFilter"
-              >
-                {{ t("filter.starredConversations") }}
-              </button>
-              <button
-                type="button"
-                class="filter-chip"
-                :class="{ active: starredMessagesMode }"
-                @click="toggleStarredMessagesFilter"
-              >
-                {{ t("filter.starredMessages") }}
-              </button>
-              <button
-                type="button"
-                class="filter-chip"
-                :class="{ active: filterHasImages }"
-                @click="filterHasImages = !filterHasImages"
-              >
-                {{ t("filter.hasImages") }}
-              </button>
-              <button
-                type="button"
-                class="filter-chip"
-                :class="{ active: filterHasCode }"
-                @click="filterHasCode = !filterHasCode"
-              >
-                {{ t("filter.hasCode") }}
-              </button>
-              <button
-                type="button"
-                class="filter-chip"
-                :class="{ active: filterHasAttachments }"
-                @click="filterHasAttachments = !filterHasAttachments"
-              >
-                {{ t("filter.hasAttachments") }}
-              </button>
+    <el-container v-show="viewMode === 'chats'" class="body">
+      <el-aside v-show="!sidebarHidden" class="sidebar" :style="{width: sidebarWidth + 'px'}">
+        <div v-if="!searchMode" class="sidebar-controls">
+          <SourcePicker :items="visibleSourceNavItems" :active-id="filterSource" @select="filterSource = $event" />
+          <template v-if="!starredMessagesMode">
+            <el-input v-model="listQuery" clearable :placeholder="t('filter.filterTitle')" />
+            <div class="filter-row">
+              <button type="button" class="filter-chip" :class="{active: starredOnly}"
+                :aria-pressed="starredOnly" @click="toggleStarredOnlyFilter">{{ t("filter.starredConversations") }}</button>
+              <button type="button" class="filter-chip" @click="toggleStarredMessagesFilter">{{ t("filter.starredMessages") }}</button>
+              <el-popover placement="bottom-start" trigger="click" :width="230">
+                <template #reference>
+                  <button type="button" class="filter-chip" :class="{active: filterCount}">
+                    <el-icon><Filter /></el-icon>{{ t("filter.filters") }}{{ filterCount || "" }}
+                  </button>
+                </template>
+                <div class="filter-options">
+                  <el-checkbox v-model="filterHasImages">{{ t("filter.hasImages") }}</el-checkbox>
+                  <el-checkbox v-model="filterHasCode">{{ t("filter.hasCode") }}</el-checkbox>
+                  <el-checkbox v-model="filterHasAttachments">{{ t("filter.hasAttachments") }}</el-checkbox>
+                  <el-select v-if="tags.length" v-model="filterTagId" clearable :teleported="false" :placeholder="t('filter.tags')">
+                    <el-option v-for="tag in tags" :key="tag.id" :label="tag.name" :value="tag.id" />
+                  </el-select>
+                  <el-button link :disabled="!filterCount" @click="resetFilters">{{ t("reader.reset") }}</el-button>
+                </div>
+              </el-popover>
             </div>
-            <el-select
-              v-if="tags.length > 0"
-              v-model="filterTagId"
-              clearable
-              size="small"
-              :placeholder="t('filter.tags')"
-              class="tag-filter-inline"
-            >
-              <el-option
-                v-for="tag in tags"
-                :key="tag.id"
-                :label="`${tag.name} (${tag.conversation_count})`"
-                :value="tag.id"
-              />
-            </el-select>
-          </div>
-          </div>
-        </div>
-
-        <div v-else-if="!searchMode && starredMessagesMode" class="sidebar-controls sidebar-controls-compact">
-          <SourceNav
-            :items="visibleSourceNavItems"
-            :active-id="filterSource"
-            :title="t('filter.sources')"
-            show-dots
-            @select="filterSource = $event"
-          />
-          <button
-            type="button"
-            class="filter-chip filter-chip-wide active"
-            @click="toggleStarredMessagesFilter"
-          >
+          </template>
+          <button v-else type="button" class="filter-chip active" @click="toggleStarredMessagesFilter">
             {{ t("filter.clearStarredMessages") }}
           </button>
         </div>
@@ -841,7 +885,9 @@ onMounted(async () => {
               {{ t("search.hits", { count: searchHits.length }) }}
             </span>
           </div>
-          <el-empty v-if="searchHits.length === 0" :description="t('search.noHits')" />
+          <el-skeleton v-if="searchLoading" animated :rows="6" />
+          <el-alert v-else-if="searchError" type="error" :closable="false" :title="searchError" />
+          <el-empty v-else-if="searchHits.length === 0" :description="t('search.noHits')" />
           <button
             v-for="hit in searchHits"
             :key="hit.message_id"
@@ -910,8 +956,7 @@ onMounted(async () => {
           </template>
         </div>
 
-        <div v-else-if="!searchMode && !starredMessagesMode" class="sidebar-list-panel">
-          <div class="sidebar-section-title">{{ t("filter.conversations") }}</div>
+        <div v-show="!searchMode && !starredMessagesMode" class="sidebar-list-panel">
           <ConversationList
             :conversations="conversations"
             :active-id="activeId"
@@ -926,39 +971,53 @@ onMounted(async () => {
           />
         </div>
       </el-aside>
+      <div v-show="!sidebarHidden" class="splitter" role="separator" aria-orientation="vertical"
+        :aria-label="t('reader.resize')" :title="t('reader.resize')" tabindex="0"
+        :aria-valuenow="sidebarWidth" :aria-valuemin="210" :aria-valuemax="maxListWidth"
+        @pointerdown="startResize" @pointermove="dragging && resizeSidebar($event.clientX)"
+        @lostpointercapture="dragging = false" @dblclick="resizeSidebar(0)"
+        @keydown.left.prevent="resizeSidebar(sidebarWidth - 12)" @keydown.right.prevent="resizeSidebar(sidebarWidth + 12)" />
 
       <el-main class="main">
         <div class="main-layout">
           <MessageView
+            ref="reader"
+            :key="activeId ?? 'none'"
+            :conversation-id="activeId"
+            :visible="viewMode === 'chats'"
+            @question="currentQuestion = $event"
+            @manage-tags="tagDialogVisible = true"
             :messages="messages"
             :title="displayConversationTitle"
             :data-source="displayConversationSource"
             :loading="messageLoading || exporting"
             :conversation-starred="displayConversation?.is_starred ?? false"
             :conversation-tags="displayConversation?.tags ?? []"
+            :jump-version="jumpVersion"
             :highlight-message-id="activeSearchHitId"
-            :show-info-button="!showRightPanel && !!displayConversation"
+            :highlight-image-path="highlightedImage"
+            :show-info-button="!!displayConversation"
             @toggle-conversation-star="toggleConversationStar"
             @export-markdown="handleExportMarkdown"
             @toggle-message-star="toggleMessageStar"
-            @open-conversation-info="conversationInfoDrawerVisible = true"
+            @open-conversation-info="toggleDetails"
           />
           <ConversationInfo
-            v-if="displayConversation && showRightPanel"
+            v-if="displayConversation && showInspector"
+            :current-question="currentQuestion"
+            @jump="jumpToMessage"
+            @hide="infoHidden = true"
             :conversation="displayConversation"
             :messages="messages"
           />
         </div>
-        <div v-if="displayConversation" class="tag-fab">
-          <el-button size="small" @click="tagDialogVisible = true">{{ t("tags.manage") }}</el-button>
-        </div>
       </el-main>
     </el-container>
 
-    <el-main v-else-if="viewMode === 'timeline'" class="main gallery-main">
+    <el-main v-if="visited.timeline" v-show="viewMode === 'timeline'" class="main gallery-main">
       <TimelineView
-        :key="`timeline:${stats?.conversation_count ?? 0}:${filterSource ?? 'all'}`"
-        v-model:filter-source="filterSource"
+        :key="`${stats?.conversation_count ?? 0}:${timelineSource ?? 'all'}`"
+        v-model:filter-source="timelineSource"
         :total-count="stats?.conversation_count ?? null"
         :conversation-counts-by-source="stats?.conversation_counts_by_source ?? []"
         @open-conversation="openConversationFromTimeline"
@@ -967,10 +1026,11 @@ onMounted(async () => {
       />
     </el-main>
 
-    <el-main v-else class="main gallery-main">
+    <el-main v-if="visited.images" v-show="viewMode === 'images'" class="main gallery-main">
       <ImageGallery
-        :key="`${stats?.image_count ?? 0}:${filterSource ?? 'all'}:${galleryMonth ?? ''}:${galleryConversationId ?? ''}`"
-        v-model:filter-source="filterSource"
+        :key="stats?.image_count ?? 0"
+        v-model:filter-source="gallerySource"
+        @clear-scope="clearGalleryScope"
         :filter-month="galleryMonth"
         :filter-conversation-id="galleryConversationId"
         :total-count="stats?.image_count ?? null"
@@ -992,6 +1052,8 @@ onMounted(async () => {
       <ConversationInfo
         v-if="displayConversation"
         variant="drawer"
+        :current-question="currentQuestion"
+        @jump="jumpToMessage"
         :conversation="displayConversation"
         :messages="messages"
       />
@@ -1246,14 +1308,6 @@ onMounted(async () => {
   overflow: hidden;
 }
 
-.sidebar.compact .sidebar-controls {
-  padding-inline: 6px;
-}
-
-.sidebar.compact .sidebar-section-title {
-  padding-inline: 8px;
-}
-
 .sidebar-controls {
   padding: 8px 8px 10px;
   border-bottom: 1px solid var(--cl-border-subtle);
@@ -1263,40 +1317,19 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 
-.filter-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+.sidebar-toggle, .filter-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 4px; cursor: pointer; background: transparent; color: var(--cl-text-muted);
+  border: 1px solid var(--cl-border); border-radius: 6px; padding: 6px; font-size: 12px;
 }
-
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-.sidebar-controls-compact {
-  gap: 10px;
-}
-
-.filter-chip-wide {
-  align-self: flex-start;
-}
-
-.filter-chip {
-  border: 1px solid var(--cl-border-subtle);
-  background: transparent;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  color: var(--cl-text-muted);
-  cursor: pointer;
-  line-height: 1.5;
-}
-
+.sidebar-toggle { border: 0; }
+.sidebar-toggle:hover { background: var(--cl-hover); }
+.filter-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.filter-chip { flex: 1 auto; white-space: nowrap; }
+.filter-options { display: grid; gap: 4px; }
+.filter-options .el-button { margin-top: 8px; }
+.splitter { width: 6px; margin: 0 -3px; z-index: 2; cursor: col-resize; touch-action: none; }
+.splitter:hover, .splitter:focus-visible { background: var(--cl-search-spotlight-ring); }
 .filter-chip:hover {
   background: var(--cl-hover);
   color: var(--cl-text);
@@ -1413,7 +1446,7 @@ onMounted(async () => {
   display: flex;
   flex: 1;
   min-height: 0;
-  min-width: var(--cl-main-min-width);
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -1427,12 +1460,6 @@ onMounted(async () => {
   overflow: hidden;
   flex: 1;
   min-height: 0;
-}
-
-.tag-fab {
-  position: absolute;
-  right: 20px;
-  bottom: 20px;
 }
 
 </style>
