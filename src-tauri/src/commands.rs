@@ -9,7 +9,7 @@ use crate::infrastructure::db::DbPool;
 use crate::domain::models::ImportJob;
 use crate::domain::ports::ImportGuide;
 use crate::infrastructure::importers::default_importer_registry;
-use crate::infrastructure::path_guard::{resolve_readable_image, validate_save_destination};
+use crate::infrastructure::path_guard::{dat_image_mime, resolve_readable_image, validate_save_destination};
 use crate::models::{
     ConversationSummary, DatabaseStats, ExportResult, ImageGalleryItem, ImportJobView,
     ImportResult, MessageView, SearchHit, TagView, TimelineMonthBucket,
@@ -312,7 +312,14 @@ pub fn save_image_copy(
     Ok(())
 }
 
-fn mime_from_path(path: &PathBuf) -> &'static str {
+#[tauri::command]
+pub fn image_extension(state: State<'_, AppState>, path: String) -> AppResult<String> {
+    let db = state.db.get()?;
+    let file = resolve_readable_image(&db, &state.app_data_dir, &path)?;
+    Ok(mime_from_path(&file).trim_start_matches("image/").to_string())
+}
+
+fn mime_from_path(path: &std::path::Path) -> &'static str {
     match path
         .extension()
         .and_then(|ext| ext.to_str())
@@ -320,6 +327,7 @@ fn mime_from_path(path: &PathBuf) -> &'static str {
         .to_ascii_lowercase()
         .as_str()
     {
+        "dat" => dat_image_mime(path).unwrap_or("application/octet-stream"),
         "png" => "image/png",
         "gif" => "image/gif",
         "webp" => "image/webp",

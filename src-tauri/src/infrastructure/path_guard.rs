@@ -1,4 +1,5 @@
 use crate::error::{AppError, AppResult};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 use rusqlite::{params, OptionalExtension};
@@ -6,6 +7,25 @@ use rusqlite::{params, OptionalExtension};
 use super::db::Database;
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"];
+
+/// Manifest v1 also stores non-image files as .dat. Never trust the suffix alone.
+pub fn dat_image_mime(path: &Path) -> Option<&'static str> {
+    let mut header = [0; 12];
+    let mut file = std::fs::File::open(path).ok()?;
+    let n = file.read(&mut header).ok()?;
+    let bytes = &header[..n];
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"GIF89a") || bytes.starts_with(b"GIF87a") {
+        Some("image/gif")
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
 
 pub fn is_image_path(path: &Path) -> bool {
     path.extension()
@@ -51,7 +71,8 @@ pub fn resolve_readable_image(
     if !has_safe_components(&path) {
         return Err(AppError::msg("非法图片路径"));
     }
-    if !is_image_path(&path) {
+    let dat = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("dat"));
+    if !dat && !is_image_path(&path) {
         return Err(AppError::msg("仅允许读取图片文件"));
     }
 
@@ -60,6 +81,17 @@ pub fn resolve_readable_image(
         .map_err(|_| AppError::Msg(format!("图片文件不存在: {raw_path}")))?;
     if !canonical.is_file() {
         return Err(AppError::Msg(format!("图片文件不存在: {raw_path}")));
+    }
+
+    if dat {
+        let registered: bool = db.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE local_path = ?1 AND conversation_source = 'chatgpt')",
+            params![raw_path], |row| row.get(0),
+        ).map_err(|e| AppError::Msg(format!("校验 ChatGPT 图片失败: {e}")))?;
+        if !registered || dat_image_mime(&canonical).is_none() {
+            return Err(AppError::msg("未登记的 ChatGPT 附件或不支持的图片格式"));
+        }
+        return Ok(canonical);
     }
 
     let app_data_canonical = app_data_dir.canonicalize().unwrap_or_else(|_| app_data_dir.to_path_buf());

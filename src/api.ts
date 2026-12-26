@@ -162,6 +162,10 @@ export function countImages(
   });
 }
 
+export function imageExtension(path: string) {
+  return invoke<string>("image_extension", { path });
+}
+
 export function readImageDataUrl(path: string) {
   return invoke<string>("read_image_data_url", { path });
 }

@@ -60,7 +60,11 @@ pub fn merge_attachment_views(
         if item.path.trim().is_empty() {
             continue;
         }
-        merged.insert(item.file_key.clone(), item.clone());
+        let mut updated = item.clone();
+        if updated.prompt.is_none() && updated.source == "generated" {
+            updated.prompt = merged.get(&item.file_key).and_then(|old| old.prompt.clone());
+        }
+        merged.insert(item.file_key.clone(), updated);
     }
 
     dedupe_attachment_views(merged.into_values().collect())

@@ -185,6 +185,23 @@ fn merge_messages(
         let attachments_json = serde_json::to_string(&attachments)
             .map_err(|e| AppError::Msg(format!("序列化附件失败: {e}")))?;
 
+        // 文件库补出的图片消息只能补附件，不能替换旧导出中同 ID 的原始消息。
+        if conversation_source == "chatgpt"
+            && message.role == "tool"
+            && message.content.is_empty()
+            && serde_json::from_str::<serde_json::Value>(&message.raw_json)
+                .is_ok_and(|raw| raw["metadata"]["source"] == "library_files.json")
+        {
+            let updated = tx.execute(
+                "UPDATE messages SET attachments = ?2 WHERE id = ?1",
+                params![stored_id, attachments_json],
+            ).map_err(|e| AppError::Msg(format!("补充生成图片失败: {e}")))?;
+            if updated > 0 {
+                touched += 1;
+                continue;
+            }
+        }
+
         tx.execute(
             "INSERT INTO messages (id, conversation_id, role, content, create_time, sort_order, raw_json, attachments)
              VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)

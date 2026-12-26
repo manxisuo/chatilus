@@ -1,5 +1,5 @@
 import { save } from "@tauri-apps/plugin-dialog";
-import { saveImageCopy } from "../api";
+import { imageExtension, saveImageCopy } from "../api";
 
 function sanitizeFileName(name: string): string {
   return name.replace(/[\\/:*?"<>|]/g, "_").trim() || "image";
@@ -10,10 +10,9 @@ function extensionFromPath(path: string): string {
   return match?.[1]?.toLowerCase() ?? "png";
 }
 
-function defaultFileName(path: string, fileKey?: string): string {
+function defaultFileName(path: string, ext: string, fileKey?: string): string {
   const raw = (fileKey && fileKey.trim()) || path.split(/[/\\]/).pop() || "image";
   const base = sanitizeFileName(raw.replace(/\.[a-zA-Z0-9]{1,8}$/, "") || "image");
-  const ext = extensionFromPath(path);
   return `${base}.${ext}`;
 }
 
@@ -22,9 +21,11 @@ export async function promptAndSaveImage(
   sourcePath: string,
   options?: { fileKey?: string; dialogTitle?: string },
 ): Promise<boolean> {
-  const ext = extensionFromPath(sourcePath);
+  const ext = /\.dat$/i.test(sourcePath)
+    ? await imageExtension(sourcePath)
+    : extensionFromPath(sourcePath);
   const outputPath = await save({
-    defaultPath: defaultFileName(sourcePath, options?.fileKey),
+    defaultPath: defaultFileName(sourcePath, ext, options?.fileKey),
     filters: [
       {
         name: "Image",

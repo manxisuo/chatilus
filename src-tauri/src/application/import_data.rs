@@ -31,7 +31,12 @@ pub fn run_import_resolved(
     on_progress: Option<Arc<dyn Fn(ImportProgress) + Send + Sync>>,
 ) -> AppResult<ImportResult> {
     let export_dir = if resolved.cleanup.is_some() {
-        persist_export_dir(&db.path, &resolved.export_label, &resolved.export_dir)?
+        persist_export_dir(
+            &db.path,
+            &resolved.export_label,
+            &resolved.export_dir,
+            matches!(resolved.importer_id.as_str(), "chatgpt" | "chatgpt-v1"),
+        )?
     } else {
         resolved.export_dir.clone()
     };
@@ -92,6 +97,7 @@ fn persist_export_dir(
     db_path: &str,
     export_label: &str,
     source_dir: &Path,
+    preserve_history: bool,
 ) -> AppResult<PathBuf> {
     let safe_label = export_label
         .chars()
@@ -103,8 +109,20 @@ fn persist_export_dir(
             }
         })
         .collect::<String>();
-    let dest = imports_cache_root(db_path).join(safe_label);
-    if dest.exists() {
+    let cache = imports_cache_root(db_path);
+    let mut dest = cache.join(&safe_label);
+    // 同名 ChatGPT ZIP 可能属于不同批次。历史消息仍引用旧缓存，不能清空它。
+    if preserve_history {
+        let manifest = fs::read(source_dir.join("export_manifest.json")).ok();
+        let mut suffix = 1;
+        while dest.exists() {
+            if manifest.is_some() && fs::read(dest.join("export_manifest.json")).ok() == manifest {
+                break;
+            }
+            dest = cache.join(format!("{safe_label}-{suffix}"));
+            suffix += 1;
+        }
+    } else if dest.exists() {
         fs::remove_dir_all(&dest)
             .map_err(|e| format!("清理旧导入缓存失败 ({}): {e}", dest.display()))?;
     }
@@ -140,4 +158,27 @@ fn copy_dir_recursive(source: &Path, dest: &Path) -> AppResult<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_name_chatgpt_archives_keep_old_images_and_reuse_matching_cache() {
+        let base = std::env::temp_dir().join(format!("chatilus-zip-{}", uuid::Uuid::new_v4()));
+        let source = base.join("export");
+        fs::create_dir_all(&source).unwrap();
+        let db = base.join("chatlens.db");
+        let persist = || persist_export_dir(db.to_str().unwrap(), "export", &source, true).unwrap();
+        fs::write(source.join("old.png"), b"old").unwrap();
+        let first = persist();
+        fs::remove_file(source.join("old.png")).unwrap();
+        fs::write(source.join("export_manifest.json"), b"{}").unwrap();
+        let second = persist();
+        assert_ne!(first, second);
+        assert_eq!(second, persist());
+        assert_eq!(fs::read(first.join("old.png")).unwrap(), b"old");
+        fs::remove_dir_all(base).unwrap();
+    }
 }

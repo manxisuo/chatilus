@@ -43,7 +43,7 @@ impl Importer for ChatGptV1Importer {
             description: "OpenAI 新版数据导出（含 export_manifest.json，附件为 .dat 文件）".to_string(),
             support_status: "stable".to_string(),
             support_summary: "ZIP / 解压目录".to_string(),
-            recognition_hint: "Chatilus 会查找 export_manifest.json、conversations-*.json 及 file-*.dat / file_*.dat 附件。"
+            recognition_hint: "Chatilus 会读取会话分片，并通过 library_files.json 将导出包中的生成图片关联到原会话。请保留历史导出目录，以便继续查看旧图。"
                 .to_string(),
             methods: vec![
                 ImportMethodGuide {

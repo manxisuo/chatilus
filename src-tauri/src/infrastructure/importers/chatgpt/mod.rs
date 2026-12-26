@@ -3,6 +3,7 @@ mod format;
 mod import_export;
 mod importer;
 mod importer_v1;
+mod library;
 mod projects;
 
 pub use conversation::classify_image_source;

@@ -54,6 +54,8 @@ pub fn import_chatgpt_export_dir(
         }
     }
 
+    super::library::attach_generated_images(export_dir, &mut conversations);
+
     Ok(ChatGptImportOutput {
         source_path,
         files_processed,
