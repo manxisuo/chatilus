@@ -4,14 +4,25 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
 ### 新增
 
-- OpenCode 本地导入器（读取 `~/.local/share/opencode/opencode.db` 的 session / message / part）
+- 对话支持 Mermaid 图表和 KaTeX 数学公式，已有对话无需重新导入。
+- 支持在对话内查找、记住最近 100 个会话的阅读位置，以及调整字号、正文宽度和紧凑模式。
+- 新增孔雀青、靛蓝和深海蓝三种主题色，可与浅色、深色外观搭配。
+
+### 改进
+
+- ChatGPT 导入可补充语音转写和生成图片，增量导入保留历史附件。
+- 图库支持调节缩略图尺寸、缩放和平移图片，时间线支持按年份跳转。
+- 改进对话导航、代码复制、宽表格显示和窄窗口布局。
 
 ## [0.2.0] - 2026-07-07
 
 ### 新增
 
+- OpenCode 本地导入器（读取 `~/.local/share/opencode/opencode.db` 的 session / message / part）
 - 导入完成结构化报告对话框（统计摘要、「开始搜索」「打开 Timeline」）
 - 应用内「隐私与数据」说明页（本地存储、无 telemetry、删除方式）
 - 工具栏「反馈问题」入口（GitHub Issues）
@@ -46,5 +57,7 @@
 - 收藏对话/消息、标签、Markdown 导出
 - 浅色/深色/跟随系统主题，中英文界面
 
+[Unreleased]: https://github.com/manxisuo/chatilus/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/manxisuo/chatilus/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/manxisuo/chatilus/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/manxisuo/chatilus/releases/tag/v0.1.0

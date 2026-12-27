@@ -1,6 +1,6 @@
 [package]
 name = "chatilus"
-version = "0.2.0"
+version = "0.2.1"
 description = "Chatilus - 本地 AI 对话历史浏览器"
 authors = ["manxi"]
 edition = "2021"

@@ -6,14 +6,15 @@ Chatilus 是一款本地优先的 AI 对话历史浏览器。把 ChatGPT、Curso
 
 > **Windows 内测中** · [下载安装包](https://github.com/manxisuo/chatilus/releases) · [反馈问题](https://github.com/manxisuo/chatilus/issues)（请勿粘贴完整对话）
 >
-> 本文介绍 `main` 分支。与 [v0.2.0](https://github.com/manxisuo/chatilus/releases/tag/v0.2.0) 相比，主分支新增了 Mermaid 图表、数学公式、阅读位置记忆和主题色切换，并改进了 ChatGPT 生成图片的导入。要体验这些更新，可[从源码运行](#开发)。
+> [v0.2.1](https://github.com/manxisuo/chatilus/releases/tag/v0.2.1) 支持 Mermaid 图表、数学公式、阅读位置记忆和主题色切换，并改进了 ChatGPT 生成图片的导入。
 
 ## 下载与安装
 
 | 平台 | 状态 | 说明 |
 |------|------|------|
 | **Windows 10/11** | 内测 | 从 [Releases](https://github.com/manxisuo/chatilus/releases) 下载 `.msi` 或 `.exe` 安装包 |
-| macOS / Linux | 未正式支持 | 可自行克隆仓库后 `npm run tauri build` |
+| Linux x86_64 | 实验性 | 提供 `.AppImage` 和 `.deb`，尚未正式支持 |
+| macOS | 未正式支持 | 暂无预编译安装包 |
 
 ## 导入对话
 
