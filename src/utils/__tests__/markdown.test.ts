@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { renderMarkdown } from "../markdown";
 
 describe("renderMarkdown", () => {
+  it("keeps escaped Mermaid source available for search and copy", () => {
+    const html = renderMarkdown("~~~Mermaid title\nflowchart LR\nA --> B[<img>]\n~~~");
+    expect(html).toContain('<div class="mermaid-preview"></div>');
+    expect(html).toContain("<details>");
+    expect(html).toContain("copy-code");
+    expect(html).toContain("<code>flowchart LR\nA --&gt; B[&lt;img&gt;]\n</code>");
+    expect(renderMarkdown("```text\nmermaid\n```")).not.toContain("mermaid-preview");
+  });
+
   it("adds copy and collapse controls only to block code", () => {
     const html = renderMarkdown("```js\nconst n = 2;\n```", "复制代码");
     expect(html).toContain("<details open>");
@@ -43,5 +52,35 @@ describe("renderMarkdown", () => {
   it("linkifies plain URLs", () => {
     const html = renderMarkdown("see https://example.com now");
     expect(html).toContain('href="https://example.com"');
+  });
+});
+
+describe("math in conversations", () => {
+  it("typesets ChatGPT delimiters before Markdown escapes them", () => {
+    const html = renderMarkdown("向量 \\(x_c\\)\n\\[\n\\mathbf{v}=\\mathbf{P}-\\mathbf{C}\n\\]");
+    expect(html.match(/class="katex"/g)).toHaveLength(2);
+    expect(html.match(/class="katex-display"/g)).toHaveLength(1);
+    expect(html).toContain("\\mathbf{v}=\\mathbf{P}-\\mathbf{C}");
+  });
+
+  it("handles dollar notation and quoted display math", () => {
+    const html = renderMarkdown("$x^2$ 和 $$y_c$$\n\n> $$\n> \\frac{a}{b}\n> $$");
+    expect(html.match(/class="katex"/g)).toHaveLength(3);
+    expect(html.match(/class="katex-display"/g)).toHaveLength(2);
+    expect(html).toContain("mfrac");
+  });
+
+  it("leaves currency, escaped dollars and code alone", () => {
+    const html = renderMarkdown("从 $5 到 $10，另付 $2.50。\\$x\\$ " + "\x60$x$\x60\n\n~~~tex\n\\[x\\]\n~~~\n~~~mermaid\nA --> B[$x$]\n~~~");
+    expect(html).not.toContain("katex");
+    expect(html).toContain("mermaid-preview");
+    expect(html).toContain("$2.50");
+    expect(renderMarkdown("$5 and $x$")).toContain("$5 and <span class=\"katex\"");
+  });
+
+  it("keeps invalid TeX readable without inserting source markup", () => {
+    const html = renderMarkdown("\\(\\unknownCommand{<img>}\\)");
+    expect(html).toContain("\\(\\unknownCommand{&lt;img&gt;}\\)");
+    expect(html).not.toContain("<img>");
   });
 });

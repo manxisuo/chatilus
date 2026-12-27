@@ -10,7 +10,7 @@ function findRanges(container: HTMLElement, query: string) {
     let text = "";
     while (walker.nextNode()) {
       const node = walker.currentNode as Text;
-      if (!node.length || node.parentElement?.closest(".code-actions")) continue;
+      if (!node.length || node.parentElement?.closest(".code-actions, .katex-mathml")) continue;
       runs.push({ node, offset: text.length });
       text += node.data;
     }

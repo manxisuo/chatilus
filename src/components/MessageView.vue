@@ -11,6 +11,8 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { readImageDataUrl } from "../api";
 import { interceptExternalLinkClick } from "../utils/externalLink";
 import { renderMarkdown } from "../utils/markdown";
+import "katex/dist/katex.min.css";
+import { vMermaid } from "../utils/mermaid";
 import { attachmentCacheKey } from "../utils/attachment";
 import { type AppLocale, formatDateTime, intlLocale } from "../utils/locale";
 import ImageLightbox from "./ImageLightbox.vue";
@@ -514,6 +516,7 @@ function shouldEagerLoadImages(messageId: string) {
           <div
             v-if="message.html.trim()"
             class="content message-markdown selectable-text"
+            v-mermaid="t('reader.diagramError')"
             v-html="message.html"
           />
           <div v-if="message.attachments.length" class="attachments"
@@ -664,6 +667,10 @@ button.tool {
 .content :deep(.copy-code) { border: none; position: absolute; right: 0; top: 0; }
 .content :deep(.copy-code:hover) { color: var(--cl-text); text-decoration: underline; }
 .content :deep(.code-block pre) { margin: 0; border-radius: 0; }
+.content :deep(.katex-display) { overflow-x: auto; padding-block: 0.25em; margin: 0.6em 0; }
+.content :deep(.math-source) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.content :deep(.mermaid-preview) { padding: 14px; overflow: auto; max-height: 70vh; color: var(--cl-text-muted); font-size: 13px; }
+.content :deep(.mermaid-preview img) { display: block; margin: auto; max-width: none; }
 .header-actions {
   display: flex;
   align-items: flex-start;
