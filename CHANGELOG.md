@@ -4,27 +4,25 @@
 
 ## [Unreleased]
 
+> 下一个计划发布版本为 v0.2.2；以下内容尚未公开发布，发布前统一归档。
+
 ### 新增
 
 - Claude 官方导出导入器（支持下载目录中的多个 ZIP，或解压后的 `conversations.json`）
 - Claude 对话中的 SVG 图像：从 `visualize:show_widget` 和 `create_file` 提取并在消息中预览
 - Claude 导入改为读取结构化消息，去掉导出里的 “This block is not supported on your current device yet.” 占位块
 - Claude 再次导入会按完整快照替换旧消息，避免留下过期占位块
-
-### 修复
-
-- 会话末尾几问滚不到顶部时，「上一问 / 下一问」和大纲仍停在更早的问题
-
-## [0.2.2] - 2027-01-02
-
-### 新增
-
 - MiniMax Code 本地导入器（实验性）：读取 `.minimax/v2/sessions` 的 `messages.jsonl`，并用 `runtime-state.sqlite` 补全标题与工作目录。支持桌面端 / CLI 会话，合并压缩快照并跳过内部任务。
 
 ### 改进
 
 - 更新应用品牌标识、favicon 和 Tauri 桌面应用及安装包图标资源。
-- 同步更新 README 的版本、MiniMax Code 导入说明和平台支持状态。
+- 重整 README、数据源导入指南、使用与开发文档；同步平台限制、架构和发布流程。
+
+### 修复
+
+- 会话末尾几问滚不到顶部时，「上一问 / 下一问」和大纲仍停在更早的问题。
+- Windows 安装包显式设置发行者为 manxisuo，保留现有应用标识。
 
 ## [0.2.1] - 2026-12-28
 
@@ -79,8 +77,7 @@
 - 收藏对话/消息、标签、Markdown 导出
 - 浅色/深色/跟随系统主题，中英文界面
 
-[Unreleased]: https://github.com/manxisuo/chatilus/compare/v0.2.2...HEAD
-[0.2.2]: https://github.com/manxisuo/chatilus/compare/v0.2.1...v0.2.2
+[Unreleased]: https://github.com/manxisuo/chatilus/compare/v0.2.1...HEAD
 [0.2.1]: https://github.com/manxisuo/chatilus/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/manxisuo/chatilus/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/manxisuo/chatilus/releases/tag/v0.1.0

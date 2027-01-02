@@ -6,6 +6,8 @@
 >
 > 对外标语可继续用 *Browse your AI memory*；对内产品边界是 **多源 AI 对话史的本地索引与回顾**，不是 ChatGPT 导出工具、不是 Obsidian 式 PKM、也不是「Memory OS」。
 
+> **阅读说明**：本文记录产品能力的内部里程碑与开发规划（如 v0.5 / v0.6），与对外安装包的 SemVer（当前 0.2.x 内测）不同；历史 schema v1–v9 编号也已合并为现行 schema v1。已发布变更以 [CHANGELOG.md](CHANGELOG.md) 与 [Releases](https://github.com/manxisuo/chatilus/releases) 为准。当前实现细节见 [架构说明](docs/ARCHITECTURE.md)。
+
 ## 产品定位与价值路径
 
 ### 北极星
@@ -66,8 +68,12 @@ v0.5 **Timeline**、收藏消息列表、图库 **assets 物化**、Search++ **b
 - [x] `ImporterRegistry`：自动 `detect` / 选择 Importer（PR4a）
 - [x] Cursor 本地 `state.vscdb` 导入（PR4b）
 - [x] Codex 本地 `~/.codex`（`state_*.sqlite` + `sessions/**/*.jsonl`）
-- [x] Claude 导出格式（按需新增 Importer，PR4c+，有样本再做）
+- [x] Claude 官方导出格式（ZIP / 导出目录）
 - [x] Gemini Google Takeout（`My Activity / Gemini Apps` HTML 活动记录）
+- [x] DeepSeek / Microsoft Copilot / Grok 官方导出
+- [x] OpenCode / Grok Bot / MiMo Desktop / MiniMax Code 本地会话
+
+已注册来源、成熟度与操作方式统一维护于 [README](README.md#支持的数据源) 和 [导入指南](docs/IMPORT_GUIDE.md)，不在路线图重复维护技术输入契约。
 
 ### 多源 UI（PR4d，与 Importer 同属 v0.4）
 
@@ -193,7 +199,7 @@ EXPLAIN 抽检（本机）：`idx_messages_conversation`、`idx_conversation_tag
 - [ ] 向量检索 / Hybrid Search：新 `SearchEngine` 实现，不替代 FTS5
 - [ ] 本地知识库 / RAG：Organize 层稳定后再评估
 - [ ] `Indexer` 编排层：FTS、缩略图、Embedding、摘要等导入后重建
-- [x] Claude 等 Importer（有样本再做）
+- [ ] 持续完善各来源的兼容性与测试样本；新来源按实际需求评估
 - [ ] 插件化 Importer、多端同步：仅本地闭环成熟后考虑
 
 ---
@@ -221,9 +227,9 @@ EXPLAIN 抽检（本机）：`idx_messages_conversation`、`idx_conversation_tag
 |------|------|------|
 | 桌面壳 | **Tauri 2** | 轻量跨平台，Rust 后端处理大文件与本地 IO |
 | 前端 | **Vue 3 + TypeScript + Vite + Element Plus** | 列表/搜索/布局开发效率高 |
-| 渲染 | **markdown-it + highlight.js** | Markdown 与代码块高亮（v0.2） |
+| 渲染 | **markdown-it + highlight.js + Mermaid + KaTeX** | Markdown、代码高亮、图表与数学公式 |
 | 存储 | **SQLite + FTS5** | 本地索引与全文检索 |
-| 解析 | **Rust (serde_json)** | 线性化 ChatGPT `mapping` 消息树 |
+| 解析 | **Rust** | 多源导出与本地会话归一化 |
 
 ### 为什么不是 Electron？
 
@@ -231,242 +237,19 @@ Chatilus 只需浏览本地历史数据，不需要内置完整 Chromium。**Tau
 
 ---
 
-## 架构
+## 架构演进与维护
 
-> 详细架构图、数据流与目录说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+当前架构、分层、数据契约、数据库 schema、导入流程及索引统一维护在 [架构说明](docs/ARCHITECTURE.md)；开发和构建命令见 [开发指南](docs/DEVELOPMENT.md)。
 
-### 核心原则
+保留以下长期原则与未完成任务：
 
-> **外部数据源可以变，内部模型尽量稳定。**
-
-核心层只认：`Conversation`、`Message`、`Asset`、`Importer`、`Repository`、`SearchEngine`。
-
-以下概念**不得渗入** domain / application 层：
-
-- ChatGPT `mapping` / `current_node`
-- Cursor SQLite 表结构
-- Claude / Gemini 导出字段
-- OpenAI response 格式
-- FTS5 SQL 细节
-
-演进规则：
-
-| 变化类型 | 改哪里 |
-|----------|--------|
-| 外部导出格式 | Importer |
-| 存储后端 | Repository |
-| 搜索能力（向量、混合检索） | SearchEngine |
-| LLM 总结 / 打标签 | `application/ai/`（非 domain 核心） |
-
-### 分层（当前形态）
-
-```txt
-Vue 3 前端（薄层：api.ts + components）
-        │  invoke
-        ▼
-  commands.rs（Tauri 适配，不含业务逻辑）
-        │
-        ▼
-  application/（用例：import_data、list_conversations、search_all …）
-        │                    └── ai/（预留，v0.4+）
-        ▼
-  domain/（稳定模型 + 端口 trait）
-        ▲
-        │  实现
-  infrastructure/
-    · importers/chatgpt/     外部格式 → 内部模型
-    · db/                    SQLite Repository
-    · search/                SQLite FTS5 SearchEngine
-```
-
-数据流：
-
-```txt
-ChatGPT Export（zip / 解压目录）
-        │
-        ▼
-  ChatGptImporter（detect → preview → import）
-        │
-        ▼
-  Conversation / Message / Asset（domain 模型）
-        │
-        ├──► Repository → SQLite
-        └──► SearchEngine → FTS5
-        │
-        ▼
-  View DTO → Vue（All / 按源视图 · 消息 · 跨源搜索 · 收藏/标签 · 图片）
-```
-
-### Rust 目录结构（收敛后）
-
-```txt
-src-tauri/src/
-  domain/
-    models/          conversation, message, asset, source, search
-    ports/           importer, repository, search_engine
-  application/
-    import_data, conversations, messages, assets, search, tags
-    ai/              AIService（预留，v0.4+）
-  infrastructure/
-    importers/chatgpt/
-    db/              sqlite + *_repository.rs
-    search/          sqlite_fts.rs
-  commands.rs        薄适配层
-```
-
-前端保持现有结构（`api.ts`、`types.ts`、`components/`），不急于拆 `presentation/` 子目录。
-
-### 核心内部模型
-
-长期稳定的领域概念（Rust 为 source of truth，经 commands 序列化给前端）：
-
-| 模型 | 说明 |
-|------|------|
-| `Conversation` | 会话元数据：`source`、`sourceId`、`title`、时间、计数、收藏、标签 |
-| `Message` | 消息：`role`、`content: MessageContent[]`、`plainText`、父子关系、`assetIds` |
-| `Asset` | 统一资产：`AssetType` 已含 `Image` / `File` / `Code` / `Prompt` / `Link` |
-| `Tag` | 标签（保持独立表） |
-| `SearchQuery` / `SearchResult` | 搜索抽象 |
-| `ImportJob` | 导入任务（v0.3 轻量实现：状态 + 进度，非完整任务平台） |
-| `SourceInfo` | 导入元数据：`source`、`export_label`、`importer_version`（v0.3） |
-
-`MessageContent` 第一版从简，导入时以 `Text` / `ImageRef` 为主，后续再补 `Code`、`Link` 等结构化块。
-
-收藏暂用 `is_favorite` 字段（DB 列可继续叫 `is_starred`，mapper 转换），不必单独建 `Favorite` 实体表。
-
-### 端口抽象
-
-| 端口 | 职责 | 当前实现 |
-|------|------|----------|
-| `Importer` | `detect` / `preview` / `import` → `NormalizedImportResult` | `ChatGptImporter` |
-| `ConversationRepository` 等 | 持久化 domain 模型 | SQLite |
-| `SearchEngine` | 全文检索，与 FTS 实现解耦 | `SqliteFtsSearchEngine` |
-
-AI 能力（总结、打标签、嵌入）拟放在 **`application/ai/`**，不作为 domain port；若未来需跨端复用再考虑下沉 trait。
-
-### 架构维护原则
-
-架构收敛已完成，进入**维护模式**。新增能力遵循：
-
-- 新外部格式 → 新 `Importer` 实现
-- 新存储后端 → 新 `Repository` 实现
-- 新检索方式 → 新 `SearchEngine` 实现
-- 新 AI 能力 → `application/ai/` 编排，不污染 domain 模型
-
-### 导入后去源化（维护中）
-
-读路径只依赖 DB 已物化字段；各源解析与附件路径解析留在 **Importer + 导入写入** 阶段。
-
-- [x] `message_repository` / `asset_index` 不再按源重建 `MediaIndex` 或解析 `raw_json`
-- [x] 移除 `refresh_codex_media` 启动回填
-- [x] 共享附件解析迁至 `infrastructure/attachments/`（`resolve_imported_attachments` 等）
-- [ ] 前端展示统一：`MessageView` 角色标签改用 `sourceLabel`；`sourceContext` 中 ChatGPT `g-p` 项目名等特殊文案收拢到 `dataSource` / `sourceContext` 工具（去掉 Cursor system 等散落分支）
-
-### 数据库 schema（发布前策略）
-
-- [x] 保留 `meta.schema_version` + `run_migrations` 框架，**当前 `CURRENT_SCHEMA_VERSION = 1`**
-- [x] 删除 v1～v9 历史增量脚本；完整表结构在 `schema.rs` 一次性初始化
-- **发布前**：改表结构后**删除 `chatlens.db` 并重新导入**；若版本不匹配，应用会报错提示而非自动升级
-- **正式发布后**：递增 `CURRENT_SCHEMA_VERSION`，在 `migration.rs` 新增 `migrate_vN` 做存量用户原地升级
-
-### 架构收敛（已完成，PR 1–5）
-
-轻量收敛，每步可独立合并、UI 行为不变。双轨运行：domain 模型与 View DTO 并存，经 mapper 转换。
-
-- [x] PR 1：领域模型 + 映射
-- [x] PR 2：ChatGPT Importer
-- [x] PR 3：Repository 拆分 + application 层
-- [x] PR 4：SearchEngine trait
-- [x] PR 5：Asset 统一
-
-### 暂不过度设计
-
-以下只在架构上**留位置或文档愿景**，当前不实现：
-
-- 插件化 Importer 动态加载（`*.dll` / `*.wasm`）
-- 服务端 / 多端同步
-- 向量数据库、Hybrid 搜索
-- LLM API 配置中心
-- 分布式 / 可重试的完整 `ImportJob` 任务平台（v0.3 仅做本地同步 job + 进度条）
-- `Indexer` 编排层（FTS + 缩略图 + Embedding + Summary 统一重建，v1.0+ 再评估）
-- 前端完整 Clean Architecture 目录
-
----
-
-## 参考数据格式
-
-基于本地导出样本（`2026-05-16-12-08-35`）：
-
-- **分片 JSON**：`conversations-000.json` … `conversations-013.json`
-- **元数据**：`export_manifest.json`、`user.json`、`user_settings.json`
-- **媒体**：根目录 `file-*.jpg/png`、UUID 子目录、`dalle-generations/` 等
-- **单条对话结构**：`mapping`（DAG 消息树）+ `current_node`（活跃分支指针）
-
-解析策略：从 `current_node` 沿 `parent` 回溯至根，反转后得到线性消息序列；导入阶段完成线性化，UI 不再遍历树。
-
----
-
-## 数据库设计
-
-### meta（v0.3 新增）
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| key | TEXT PK | 如 `schema_version`、`app_version` |
-| value | TEXT | 版本号或元数据 |
-
-用于记录 `schema_version`、`app_version`。当前版本：**1**（发布前 squash；改 schema 请删库重导。正式发布后在此递增并添加 `migrate_vN`）。
-
-### conversations
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| id | TEXT PK | 对话 UUID |
-| title | TEXT | 标题 |
-| create_time | REAL | 创建时间（Unix 秒） |
-| update_time | REAL | 更新时间 |
-| source_path | TEXT | 导入来源目录 |
-| model | TEXT | default_model_slug |
-| message_count | INTEGER | 消息条数 |
-| source | TEXT | 数据源（v0.3 可选迁移） |
-| source_id | TEXT | 源系统内 ID（v0.3 可选迁移） |
-
-### messages
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| id | TEXT PK | 消息节点 ID |
-| conversation_id | TEXT FK | 所属对话 |
-| role | TEXT | user / assistant / tool |
-| content | TEXT | 纯文本内容 |
-| create_time | REAL | 消息时间 |
-| sort_order | INTEGER | 线性顺序 |
-| raw_json | TEXT | 原始 message JSON（预留扩展） |
-
-### messages_fts（FTS5 虚拟表）
-
-| 字段 | 说明 |
-|------|------|
-| message_id | 消息 ID（UNINDEXED） |
-| conversation_id | 对话 ID（UNINDEXED） |
-| conversation_title | 对话标题（可搜索） |
-| content | 消息正文 |
-
-### assets（schema v6，物化图片索引）
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| message_id, file_key | TEXT PK | 所属消息 + 文件键 |
-| conversation_id | TEXT FK | 所属对话 |
-| conversation_source | TEXT | 来源（chatgpt / cursor / …） |
-| role | TEXT | 消息角色 |
-| conversation_title | TEXT | 会话标题（冗余，便于列表） |
-| local_path | TEXT | 本地图片路径 |
-| image_source | TEXT | generated / upload 等 |
-| prompt | TEXT | 生成提示（可选） |
-| created_at | REAL | 消息时间（用于月份统计与排序） |
-
-导入时从已物化的 `messages.attachments` 写入；图库与 Timeline 图片统计只读 `assets` 表。
+- 外部格式变化由独立 Importer 承担，读路径尽量只使用统一的物化数据字段。
+- 当前 SQLite 单库、按来源筛选；Workspace 是组织层，不需要为每个来源单独建库。
+- [x] 架构收敛 PR 1–5：领域模型与映射、Importer、Repository / application、SearchEngine、Asset。
+- [x] 共享附件解析收敛到 infrastructure/attachments/，读取路径不再按源重建 MediaIndex。
+- [ ] 消除前端各数据源展示的散落特例，收敛角色标签和来源上下文文案。
+- [ ] 在引入非兼容 schema 变更前完善内测用户存量数据迁移及备份验证。
+- 插件化 Importer、服务端同步、向量检索、LLM API 配置、分布式任务与统一 Indexer 编排暂不提前建设，按后续产品里程碑逐步评估。
 
 ---
 
@@ -571,12 +354,9 @@ AI 能力（总结、打标签、嵌入）拟放在 **`application/ai/`**，不�
 
 ---
 
-## 开发命令
+## 相关文档
 
-```bash
-npm install
-npm run tauri dev      # 开发
-npm run tauri build    # 打包
-```
-
-数据库默认位置：`%APPDATA%/com.manxi.chatlens/chatlens.db`（Windows）
+- [README](README.md) — 产品定位与当前支持范围
+- [架构说明](docs/ARCHITECTURE.md) — 当前技术实现
+- [开发指南](docs/DEVELOPMENT.md) — 开发与构建
+- [发布清单](docs/RELEASE_CHECKLIST.md) — 对外发布与验证
