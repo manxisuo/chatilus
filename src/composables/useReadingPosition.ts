@@ -17,6 +17,26 @@ function readPositions(): Position[] {
   }
 }
 
+export function pickCurrentQuestion(
+  questions: { id: string; top: number; bottom: number }[],
+  viewTop: number,
+  viewBottom: number,
+  atBottom: boolean,
+): string {
+  if (!questions.length) return "";
+  const readingLine = viewTop + 12;
+  let current = questions[0].id;
+  for (const question of questions) {
+    if (question.top <= readingLine) current = question.id;
+    else break;
+  }
+  if (!atBottom) return current;
+  for (const question of questions) {
+    if (question.bottom > viewTop && question.top < viewBottom) current = question.id;
+  }
+  return current;
+}
+
 // 仅保留最近 100 个会话的定位信息，不写入消息正文。
 export function useReadingPosition(
   conversation: string | null,
@@ -30,6 +50,7 @@ export function useReadingPosition(
   let question: string | undefined;
   let observer: ResizeObserver | undefined;
   let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+  let heldQuestion: string | undefined;
 
   function stopRestore() {
     observer?.disconnect();
@@ -61,13 +82,35 @@ export function useReadingPosition(
     }
     const anchor = articles[low];
     position = { conversation, anchor: anchor.id, offset: anchor.getBoundingClientRect().top - top, scrollTop: el.scrollTop };
-    let index = low;
-    while (index >= 0 && !articles[index].classList.contains("user")) index--;
-    const id = articles[index]?.id.slice("message-".length) ?? "";
+    if (heldQuestion) {
+      if (heldQuestion !== question) {
+        question = heldQuestion;
+        onQuestion(heldQuestion);
+      }
+      return;
+    }
+    const questions = Array.from(el.querySelectorAll<HTMLElement>("article.user")).map(article => {
+      const rect = article.getBoundingClientRect();
+      return { id: article.id.slice("message-".length), top: rect.top, bottom: rect.bottom };
+    });
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
+    const id = pickCurrentQuestion(questions, top, top + el.clientHeight, atBottom);
     if (id !== question) {
       question = id;
       onQuestion(id);
     }
+  }
+
+  function holdQuestion(id: string) {
+    heldQuestion = id;
+    if (id && id !== question) {
+      question = id;
+      onQuestion(id);
+    }
+  }
+
+  function releaseHold() {
+    heldQuestion = undefined;
   }
 
   function onScroll() {
@@ -79,6 +122,8 @@ export function useReadingPosition(
 
   watch(container, async el => {
     stopRestore();
+    heldQuestion = undefined;
+    question = undefined;
     if (!el || !conversation) return;
     await nextTick();
     if (el !== container.value) return;
@@ -111,5 +156,5 @@ export function useReadingPosition(
     stopRestore();
     flush();
   });
-  return { onScroll, stopRestore };
+  return { onScroll, stopRestore, holdQuestion, releaseHold };
 }

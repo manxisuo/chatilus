@@ -54,7 +54,7 @@ const highlightPulseKey = ref(0);
 const localTarget = ref<{ id: string; path?: string } | null>(null);
 const targetId = computed(() => localTarget.value?.id ?? props.highlightMessageId);
 const targetPath = computed(() => localTarget.value ? localTarget.value.path : props.highlightImagePath);
-const { onScroll, stopRestore } = useReadingPosition(
+const { onScroll, stopRestore, holdQuestion, releaseHold } = useReadingPosition(
   props.conversationId, messagesContainerRef, () => !!targetId.value, id => emit("question", id),
 );
 const { input: findInput, visible: finding, query: term, count, current, step, openFind, closeFind, refresh } =
@@ -73,6 +73,8 @@ watch(locale, () => { if (finding.value) refresh(); }, { flush: "post" });
 function jumpTo(id: string, path?: string) {
   closeFind();
   stopRestore();
+  const questionId = questionIdFor(id);
+  if (questionId) holdQuestion(questionId);
   localTarget.value = { id, path };
 }
 
@@ -80,18 +82,18 @@ function move(direction: number) {
   const el = messagesContainerRef.value;
   if (!el) return;
   cancelMessageJump();
+  const ids = questionIds.value;
   if (Math.abs(direction) === 2) {
     el.scrollTop = direction > 0 ? el.scrollHeight : 0;
+    if (ids.length) holdQuestion(direction > 0 ? ids[ids.length - 1] : ids[0]);
     return;
   }
-  const top = el.getBoundingClientRect().top + 8;
-  const questions = Array.from(el.querySelectorAll<HTMLElement>("article.user"));
-  // When the title is visible, the first question is already in view.
-  if (direction > 0 && el.scrollTop === 0 && questions[0]?.getBoundingClientRect().top < top + el.clientHeight) questions.shift();
-  if (direction < 0) questions.reverse();
-  const next = questions.find(q => direction * (q.getBoundingClientRect().top - top) > 5);
-  if (next) jumpTo(next.id.slice("message-".length));
-  else el.scrollTop = direction > 0 ? el.scrollHeight : 0;
+  if (!ids.length) return;
+  let index = ids.indexOf(props.currentQuestion);
+  if (index < 0) index = direction > 0 ? -1 : 0;
+  const next = index + direction;
+  if (next < 0 || next >= ids.length) return;
+  jumpTo(ids[next]);
 }
 
 async function copyText(text: string) {
@@ -131,9 +133,19 @@ function stopScrollWatch() {
 }
 
 function cancelMessageJump() {
+  releaseHold();
   stopRestore();
   scrollSession++;
   stopScrollWatch();
+}
+
+function questionIdFor(messageId: string) {
+  const messages = renderedMessages.value;
+  const index = messages.findIndex(message => message.id === messageId);
+  for (let i = index; i >= 0; i--) {
+    if (messages[i].role === "user") return messages[i].id;
+  }
+  return "";
 }
 
 onUnmounted(cancelMessageJump);
