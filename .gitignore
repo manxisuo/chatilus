@@ -25,3 +25,7 @@ dist-ssr
 
 # Rust / Tauri
 src-tauri/target/
+
+# Local brand export archive
+assets/brand/chatilus-palettes.zip
+
