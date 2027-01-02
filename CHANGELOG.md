@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-> 下一个计划发布版本为 v0.2.2；以下内容尚未公开发布，发布前统一归档。
+## [0.2.2] - 2027-01-02
 
 ### 新增
 
@@ -77,7 +77,8 @@
 - 收藏对话/消息、标签、Markdown 导出
 - 浅色/深色/跟随系统主题，中英文界面
 
-[Unreleased]: https://github.com/manxisuo/chatilus/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/manxisuo/chatilus/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/manxisuo/chatilus/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/manxisuo/chatilus/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/manxisuo/chatilus/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/manxisuo/chatilus/releases/tag/v0.1.0
