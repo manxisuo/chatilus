@@ -4,9 +4,9 @@
 
 Chatilus 是一款本地优先的 AI 对话历史浏览器。把 ChatGPT、Cursor、Gemini 等来源的记录导入本机后，你可以跨平台搜索消息，按月回顾对话，或从图库返回图片所在的对话。
 
-> **Windows 内测中** · [下载安装包](https://github.com/manxisuo/chatilus/releases) · [反馈问题](https://github.com/manxisuo/chatilus/issues)（请勿粘贴完整对话）
+> **Windows 内测中** · [官网](https://chatilus.app) · [下载安装包](https://github.com/manxisuo/chatilus/releases) · [反馈问题](https://github.com/manxisuo/chatilus/issues)（请勿粘贴完整对话）
 >
-> [v0.2.1](https://github.com/manxisuo/chatilus/releases/tag/v0.2.1) 支持 Mermaid 图表、数学公式、阅读位置记忆和主题色切换，并改进了 ChatGPT 生成图片的导入。
+> **[v0.2.2](https://github.com/manxisuo/chatilus/releases/tag/v0.2.2)** 新增 MiniMax Code 本地会话导入（实验性），并统一更新应用与安装包图标。继续支持 Mermaid 图表、数学公式、阅读位置记忆、主题色切换，以及 ChatGPT 生成图片导入。
 
 ## 下载与安装
 
@@ -29,6 +29,16 @@ Chatilus 是一款本地优先的 AI 对话历史浏览器。把 ChatGPT、Curso
 新版和旧版导出都使用 **ChatGPT** 入口，Chatilus 会自动识别格式。再次导入可补充语音转写文本和 `library_files.json` 中有原文件的生成图片。缺少原消息时，图片按文件上传时间放回所属会话，同一来源消息的多张图片一起显示。
 
 增量导入会保留历史附件。通过解压目录导入时，Chatilus 直接引用目录中的原文件，请保留旧目录。若已移动，可将原文件恢复到原路径，或重新导入包含这些图片的旧导出包。
+
+### MiniMax Code（实验性）
+
+支持导入 MiniMax Code 桌面端 / CLI 的本地会话。选择 MiniMax Code 来源后，可使用自动检测的目录，或手动选择实际数据目录：
+
+- Windows：`%USERPROFILE%\.minimax`
+- Linux：`~/.minimax`
+- 自定义数据位置：选择包含 `v2/sessions` 的数据目录，而不是 `.minimax-code` 安装目录。也可以直接选择其中的 `v2/sqlite/runtime-state.sqlite`，Chatilus 会定位对应的会话目录。
+
+Chatilus 读取会话消息和可用的标题、工作目录等元数据，合并上下文压缩产生的快照，并跳过内部任务。此来源仍处于实验阶段，格式变化可能影响导入。
 
 ## 浏览与搜索
 
@@ -82,7 +92,7 @@ Chatilus 是一款本地优先的 AI 对话历史浏览器。把 ChatGPT、Curso
 ## 开发
 
 ```bash
-npm install
+npm ci
 npm run tauri dev
 ```
 

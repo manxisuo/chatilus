@@ -4,9 +4,16 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-02
+
 ### 新增
 
-- MiniMax Code 本地导入器（读取 `.minimax/v2/sessions` 的 `messages.jsonl`，并用 `runtime-state.sqlite` 补全标题与工作目录）
+- MiniMax Code 本地导入器（实验性）：读取 `.minimax/v2/sessions` 的 `messages.jsonl`，并用 `runtime-state.sqlite` 补全标题与工作目录。支持桌面端 / CLI 会话，合并压缩快照并跳过内部任务。
+
+### 改进
+
+- 更新应用品牌标识、favicon 和 Tauri 桌面应用及安装包图标资源。
+- 同步更新 README 的版本、MiniMax Code 导入说明和平台支持状态。
 
 ## [0.2.1] - 2026-12-28
 
@@ -61,7 +68,8 @@
 - 收藏对话/消息、标签、Markdown 导出
 - 浅色/深色/跟随系统主题，中英文界面
 
-[Unreleased]: https://github.com/manxisuo/chatilus/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/manxisuo/chatilus/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/manxisuo/chatilus/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/manxisuo/chatilus/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/manxisuo/chatilus/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/manxisuo/chatilus/releases/tag/v0.1.0
