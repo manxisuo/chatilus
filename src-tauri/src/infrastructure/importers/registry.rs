@@ -170,6 +170,7 @@ impl ImporterRegistry {
             "codex",
             "opencode",
             "mimo",
+            "minimaxcode",
             "gemini",
         ];
         ORDER
@@ -197,7 +198,7 @@ pub fn default_importer_registry() -> ImporterRegistry {
     use super::{
         ChatGptImporter, ChatGptV1Importer, CodexImporter, CopilotImporter, CursorImporter,
         DeepSeekImporter, GeminiImporter, GrokBotImporter, GrokImporter, MimoImporter,
-        OpenCodeImporter,
+        MiniMaxCodeImporter, OpenCodeImporter,
     };
 
     ImporterRegistry::new(vec![
@@ -205,6 +206,7 @@ pub fn default_importer_registry() -> ImporterRegistry {
         Box::new(CodexImporter::new()),
         Box::new(OpenCodeImporter::new()),
         Box::new(MimoImporter::new()),
+        Box::new(MiniMaxCodeImporter::new()),
         Box::new(GeminiImporter::new()),
         Box::new(GrokImporter::new()),
         Box::new(GrokBotImporter::new()),
@@ -240,6 +242,7 @@ mod tests {
                 "codex",
                 "opencode",
                 "mimo",
+                "minimaxcode",
                 "gemini"
             ]
         );

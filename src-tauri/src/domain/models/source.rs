@@ -14,6 +14,7 @@ pub enum DataSource {
     OpenCode,
     Mimo,
     GrokBot,
+    MiniMaxCode,
 }
 
 impl DataSource {
@@ -30,6 +31,7 @@ impl DataSource {
             Self::OpenCode => "opencode",
             Self::Mimo => "mimo",
             Self::GrokBot => "grokbot",
+            Self::MiniMaxCode => "minimaxcode",
         }
     }
 
@@ -45,6 +47,7 @@ impl DataSource {
             "opencode" => Self::OpenCode,
             "mimo" => Self::Mimo,
             "grokbot" => Self::GrokBot,
+            "minimaxcode" => Self::MiniMaxCode,
             _ => Self::ChatGpt,
         }
     }

@@ -24,7 +24,7 @@ Chatilus 是一款本地优先的 AI 对话历史浏览器。把 ChatGPT、Curso
 |------|------|
 | ChatGPT | 稳定 |
 | Cursor、Gemini Takeout | Beta |
-| Codex、Microsoft Copilot、Grok、Grok Bot、DeepSeek、OpenCode、MiMo Desktop | 实验性 |
+| Codex、Microsoft Copilot、Grok、Grok Bot、DeepSeek、OpenCode、MiMo Desktop、MiniMax Code | 实验性 |
 
 新版和旧版导出都使用 **ChatGPT** 入口，Chatilus 会自动识别格式。再次导入可补充语音转写文本和 `library_files.json` 中有原文件的生成图片。缺少原消息时，图片按文件上传时间放回所属会话，同一来源消息的多张图片一起显示。
 

@@ -32,6 +32,7 @@ fn is_known_source_prefix(prefix: &str) -> bool {
             | "opencode"
             | "mimo"
             | "grokbot"
+            | "minimaxcode"
     )
 }
 

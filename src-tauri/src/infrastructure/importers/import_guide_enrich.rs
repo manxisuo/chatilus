@@ -6,6 +6,9 @@ use crate::infrastructure::importers::grokbot::{
     default_grokbot_persistence_dir, resolve_grokbot_persistence,
 };
 use crate::infrastructure::importers::mimo::{default_mimo_data_dir, resolve_mimo_db};
+use crate::infrastructure::importers::minimaxcode::{
+    default_minimax_data_dir, resolve_minimax_home,
+};
 use crate::infrastructure::importers::opencode::{
     default_opencode_data_dir, resolve_opencode_db,
 };
@@ -149,6 +152,34 @@ pub fn enrich_import_guide(mut guide: ImportGuide) -> ImportGuide {
                         resolved.clone(),
                         "检测到本机默认 Grok Bot 数据目录",
                     );
+                }
+            }
+        }
+        "minimaxcode" => {
+            let dir = default_minimax_data_dir();
+            let home = resolve_minimax_home(&dir);
+            let db = home
+                .as_ref()
+                .map(|path| path.join("v2").join("sqlite").join("runtime-state.sqlite"))
+                .filter(|path| path.is_file());
+
+            for method in &mut guide.methods {
+                match method.id.as_str() {
+                    "data_dir" => {
+                        attach_detected_default(
+                            method,
+                            home.clone(),
+                            "检测到本机默认 MiniMax Code 数据目录",
+                        );
+                    }
+                    "state_db" => {
+                        attach_detected_default(
+                            method,
+                            db.clone(),
+                            "检测到本机默认 MiniMax Code 数据库",
+                        );
+                    }
+                    _ => {}
                 }
             }
         }

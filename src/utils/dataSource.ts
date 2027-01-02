@@ -10,6 +10,7 @@ export const KNOWN_DATA_SOURCES = [
   "grokbot",
   "opencode",
   "mimo",
+  "minimaxcode",
 ] as const;
 
 export type DataSourceKey = (typeof KNOWN_DATA_SOURCES)[number];
@@ -36,6 +37,8 @@ export function sourceLabel(source?: string | null): string {
       return "OpenCode";
     case "mimo":
       return "MiMo";
+    case "minimaxcode":
+      return "MiniMax Code";
     case "chatgpt":
       return "ChatGPT";
     default:
@@ -68,6 +71,8 @@ export function sourceAccentColor(source?: string | null): string {
       return "#3d8bfd";
     case "mimo":
       return "#c46a3a";
+    case "minimaxcode":
+      return "#d4574e";
     default:
       return "#9ca3af";
   }
@@ -97,6 +102,8 @@ export function sourceTagType(
       return "primary";
     case "mimo":
       return "warning";
+    case "minimaxcode":
+      return "danger";
     case "chatgpt":
       return "info";
     default:

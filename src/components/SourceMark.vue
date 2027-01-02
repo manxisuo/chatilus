@@ -5,7 +5,7 @@ import { sourceAccentColor, sourceLabel } from "../utils/dataSource";
 const props = defineProps<{ source?: string | null }>();
 const symbols: Record<string, string> = {
   chatgpt: "✺", codex: "⌘", gemini: "✦", claude: "✳", cursor: "◈",
-  deepseek: "D", copilot: "∞", grok: "G", grokbot: "G", opencode: "O", mimo: "M",
+  deepseek: "D", copilot: "∞", grok: "G", grokbot: "G", opencode: "O", mimo: "M", minimaxcode: "X",
 };
 const name = computed(() => props.source?.toLowerCase() || "chatgpt");
 </script>

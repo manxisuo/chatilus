@@ -14,6 +14,7 @@ describe("source id bridge used by UI", () => {
       "copilot",
       "grok",
       "mimo",
+      "minimaxcode",
       "grokbot",
     ]) {
       expect(conversationSourceFromId(`${source}::x`)).toBe(source);

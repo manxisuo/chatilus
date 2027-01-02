@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- MiniMax Code 本地导入器（读取 `.minimax/v2/sessions` 的 `messages.jsonl`，并用 `runtime-state.sqlite` 补全标题与工作目录）
+
 ## [0.2.1] - 2026-12-28
 
 ### 新增

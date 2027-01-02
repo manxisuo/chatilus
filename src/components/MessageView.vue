@@ -320,6 +320,8 @@ function assistantLabel(source?: string | null) {
       return "OpenCode";
     case "mimo":
       return "MiMo";
+    case "minimaxcode":
+      return "MiniMax Code";
     case "chatgpt":
       return "ChatGPT";
     default:
