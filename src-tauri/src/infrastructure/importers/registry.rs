@@ -162,6 +162,7 @@ impl ImporterRegistry {
 
         const ORDER: &[&str] = &[
             "chatgpt",
+            "claude",
             "deepseek",
             "copilot",
             "grok",
@@ -196,9 +197,9 @@ impl ImporterRegistry {
 
 pub fn default_importer_registry() -> ImporterRegistry {
     use super::{
-        ChatGptImporter, ChatGptV1Importer, CodexImporter, CopilotImporter, CursorImporter,
-        DeepSeekImporter, GeminiImporter, GrokBotImporter, GrokImporter, MimoImporter,
-        MiniMaxCodeImporter, OpenCodeImporter,
+        ChatGptImporter, ChatGptV1Importer, ClaudeImporter, CodexImporter, CopilotImporter,
+        CursorImporter, DeepSeekImporter, GeminiImporter, GrokBotImporter, GrokImporter,
+        MimoImporter, MiniMaxCodeImporter, OpenCodeImporter,
     };
 
     ImporterRegistry::new(vec![
@@ -211,6 +212,7 @@ pub fn default_importer_registry() -> ImporterRegistry {
         Box::new(GrokImporter::new()),
         Box::new(GrokBotImporter::new()),
         Box::new(DeepSeekImporter::new()),
+        Box::new(ClaudeImporter::new()),
         Box::new(ChatGptV1Importer::new()),
         Box::new(ChatGptImporter::new()),
         Box::new(CursorImporter::new()),
@@ -234,6 +236,7 @@ mod tests {
             guides.iter().map(|guide| guide.importer_id.as_str()).collect::<Vec<_>>(),
             vec![
                 "chatgpt",
+                "claude",
                 "deepseek",
                 "copilot",
                 "grok",
@@ -264,6 +267,17 @@ mod tests {
             .detect(&ImportInput { path: dir })
             .expect("detect");
         assert!(!result.matched);
+    }
+
+    #[test]
+    fn detects_claude_fixture_as_claude_not_chatgpt() {
+        let registry = default_importer_registry();
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude-export");
+        let result = registry.detect(&dir).expect("detect");
+        assert_eq!(result.importer_id, "claude");
+
+        let chatgpt = registry.detect_with_importer(&dir, "chatgpt", true);
+        assert!(chatgpt.is_err());
     }
 
     #[test]

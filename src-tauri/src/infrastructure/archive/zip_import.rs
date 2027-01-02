@@ -44,16 +44,7 @@ pub fn resolve_import_path_for_importer(
         .ok_or_else(|| format!("未知数据源: {importer_id}"))?;
 
     if input_path.is_dir() {
-        let (export_dir, detect) = registry.find_export_root_for_importer(input_path, importer_id)?;
-        let export_label = export_label_from_path(input_path);
-        return Ok(ResolvedImportPath {
-            export_dir,
-            cleanup: None,
-            export_label,
-            importer_id: detect.importer_id,
-            importer_display_name: detect.display_name,
-            user_selected: true,
-        });
+        return resolve_directory_for_importer(input_path, importer_id, registry, on_progress);
     }
 
     if input_path.is_file() {
@@ -116,16 +107,7 @@ pub fn resolve_import_path_with_registry(
     on_progress: Option<Arc<dyn Fn(ImportProgress) + Send + Sync>>,
 ) -> AppResult<ResolvedImportPath> {
     if input_path.is_dir() {
-        let (export_dir, detect) = registry.find_export_root(input_path)?;
-        let export_label = export_label_from_path(input_path);
-        return Ok(ResolvedImportPath {
-            export_dir,
-            cleanup: None,
-            export_label,
-            importer_id: detect.importer_id,
-            importer_display_name: detect.display_name,
-            user_selected: false,
-        });
+        return resolve_directory(input_path, registry, on_progress);
     }
 
     if input_path.is_file() {
@@ -166,6 +148,123 @@ pub fn resolve_import_path_with_registry(
         "路径不存在或不是支持的导入格式（目录 / zip / Cursor state.vscdb / Codex state.sqlite）: {}",
         input_path.display()
     ).into())
+}
+
+fn resolve_directory_for_importer(
+    input_path: &Path,
+    importer_id: &str,
+    registry: &ImporterRegistry,
+    on_progress: Option<Arc<dyn Fn(ImportProgress) + Send + Sync>>,
+) -> AppResult<ResolvedImportPath> {
+    match registry.find_export_root_for_importer(input_path, importer_id) {
+        Ok((export_dir, detect)) => Ok(ResolvedImportPath {
+            export_dir,
+            cleanup: None,
+            export_label: export_label_from_path(input_path),
+            importer_id: detect.importer_id,
+            importer_display_name: detect.display_name,
+            user_selected: true,
+        }),
+        Err(original) => {
+            let Some(cleanup) = extract_directory_zips(input_path, on_progress.clone())? else {
+                return Err(original);
+            };
+            let (export_dir, detect) =
+                registry.find_export_root_for_importer(cleanup.path(), importer_id)?;
+            Ok(ResolvedImportPath {
+                export_dir,
+                cleanup: Some(cleanup),
+                export_label: export_label_from_path(input_path),
+                importer_id: detect.importer_id,
+                importer_display_name: detect.display_name,
+                user_selected: true,
+            })
+        }
+    }
+}
+
+fn resolve_directory(
+    input_path: &Path,
+    registry: &ImporterRegistry,
+    on_progress: Option<Arc<dyn Fn(ImportProgress) + Send + Sync>>,
+) -> AppResult<ResolvedImportPath> {
+    match registry.find_export_root(input_path) {
+        Ok((export_dir, detect)) => Ok(ResolvedImportPath {
+            export_dir,
+            cleanup: None,
+            export_label: export_label_from_path(input_path),
+            importer_id: detect.importer_id,
+            importer_display_name: detect.display_name,
+            user_selected: false,
+        }),
+        Err(original) => {
+            let Some(cleanup) = extract_directory_zips(input_path, on_progress.clone())? else {
+                return Err(original);
+            };
+            let (export_dir, detect) = registry.find_export_root(cleanup.path())?;
+            Ok(ResolvedImportPath {
+                export_dir,
+                cleanup: Some(cleanup),
+                export_label: export_label_from_path(input_path),
+                importer_id: detect.importer_id,
+                importer_display_name: detect.display_name,
+                user_selected: false,
+            })
+        }
+    }
+}
+
+fn extract_directory_zips(
+    input_path: &Path,
+    on_progress: Option<Arc<dyn Fn(ImportProgress) + Send + Sync>>,
+) -> AppResult<Option<TempExtractDir>> {
+    let zip_files = collect_zip_files(input_path)?;
+    if zip_files.is_empty() {
+        return Ok(None);
+    }
+
+    report(on_progress.as_ref(), "extracting", 0, zip_files.len(), 0.02);
+    let cleanup = TempExtractDir {
+        path: create_extract_dir(input_path)?,
+    };
+    copy_non_zip_files(input_path, cleanup.path())?;
+    for zip_path in &zip_files {
+        let dest_dir = cleanup.path().join(
+            zip_path
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("nested"),
+        );
+        extract_zip(zip_path, &dest_dir)?;
+    }
+    extract_nested_zips(cleanup.path(), on_progress)?;
+    Ok(Some(cleanup))
+}
+
+fn copy_non_zip_files(source: &Path, dest: &Path) -> AppResult<()> {
+    fs::create_dir_all(dest)
+        .map_err(|e| format!("创建临时目录失败 ({}): {e}", dest.display()))?;
+
+    for entry in fs::read_dir(source)
+        .map_err(|e| format!("无法读取目录 {}: {e}", source.display()))?
+    {
+        let entry = entry.map_err(|e| AppError::Msg(format!("读取目录项失败: {e}")))?;
+        let from = entry.path();
+        let to = dest.join(entry.file_name());
+        if from.is_dir() {
+            copy_non_zip_files(&from, &to)?;
+        } else if !is_zip_file(&from) {
+            fs::copy(&from, &to).map_err(|e| {
+                format!(
+                    "复制导出文件失败 ({} -> {}): {e}",
+                    from.display(),
+                    to.display()
+                )
+            })?;
+        }
+    }
+
+    Ok(())
 }
 
 fn importer_supports_zip(importer: &dyn Importer) -> bool {
@@ -333,6 +432,7 @@ fn report(
 mod tests {
     use super::*;
     use crate::infrastructure::importers::chatgpt::find_conversation_files;
+    use std::path::PathBuf;
 
     fn write_test_zip(path: &Path, json_name: &str, json_body: &str) {
         use std::io::Write;
@@ -371,6 +471,74 @@ mod tests {
         let resolved = resolve_import_path_for_importer(&path, "chatgpt", &registry, None).unwrap();
         assert_eq!(resolved.importer_id, "chatgpt-v1");
         assert!(resolved.export_dir.ends_with("export"));
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn resolves_local_claude_download_directory() {
+        let dir = PathBuf::from(r"D:\Dev\LLM导出数据\Claude");
+        if !dir.is_dir() {
+            return;
+        }
+
+        let registry = crate::infrastructure::importers::default_importer_registry();
+        let resolved = resolve_import_path_for_importer(&dir, "claude", &registry, None)
+            .expect("resolve claude download directory");
+        assert_eq!(resolved.importer_id, "claude");
+        assert!(resolved.export_dir.join("conversations.json").is_file());
+
+        let importer = crate::infrastructure::importers::claude::ClaudeImporter::new();
+        let result = importer
+            .import(
+                &crate::domain::ports::ImportInput {
+                    path: resolved.export_dir.clone(),
+                },
+                &crate::domain::ports::ImportOptions::default(),
+            )
+            .expect("import claude");
+        assert!(!result.package.conversations.is_empty());
+        assert!(result
+            .package
+            .conversations
+            .iter()
+            .any(|conversation| conversation.messages.len() >= 2));
+        assert!(result.package.conversations.iter().any(|conversation| {
+            conversation
+                .messages
+                .iter()
+                .any(|message| message.content.contains("```svg"))
+        }));
+        assert!(result.package.conversations.iter().all(|conversation| {
+            conversation.messages.iter().all(|message| {
+                !message
+                    .content
+                    .contains("This block is not supported on your current device yet.")
+            })
+        }));
+    }
+
+    #[test]
+    fn extracts_claude_zip_directory() {
+        use std::io::Write;
+        let base = std::env::temp_dir().join(format!("chatilus-claude-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        let zip_path = base.join("conversations-000.zip");
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/claude-export/conversations.json");
+        let body = fs::read_to_string(fixture).unwrap();
+        let mut zip = zip::ZipWriter::new(File::create(&zip_path).unwrap());
+        zip.start_file(
+            "conversations.json",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+        zip.finish().unwrap();
+
+        let registry = crate::infrastructure::importers::default_importer_registry();
+        let resolved = resolve_import_path_for_importer(&base, "claude", &registry, None).unwrap();
+        assert_eq!(resolved.importer_id, "claude");
+        assert!(resolved.export_dir.join("conversations.json").is_file());
         fs::remove_dir_all(base).unwrap();
     }
 

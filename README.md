@@ -24,9 +24,11 @@ Chatilus 是一款本地优先的 AI 对话历史浏览器。把 ChatGPT、Curso
 |------|------|
 | ChatGPT | 稳定 |
 | Cursor、Gemini Takeout | Beta |
-| Codex、Microsoft Copilot、Grok、Grok Bot、DeepSeek、OpenCode、MiMo Desktop、MiniMax Code | 实验性 |
+| Claude、Codex、Microsoft Copilot、Grok、Grok Bot、DeepSeek、OpenCode、MiMo Desktop、MiniMax Code | 实验性 |
 
 新版和旧版导出都使用 **ChatGPT** 入口，Chatilus 会自动识别格式。再次导入可补充语音转写文本和 `library_files.json` 中有原文件的生成图片。缺少原消息时，图片按文件上传时间放回所属会话，同一来源消息的多张图片一起显示。
+
+Claude 官方导出请选择包含多个 ZIP 的下载目录。导入后，对话中的 SVG 会显示为图像；若仍看到 “This block is not supported on your current device yet.”，请用当前版本重新导入。
 
 增量导入会保留历史附件。通过解压目录导入时，Chatilus 直接引用目录中的原文件，请保留旧目录。若已移动，可将原文件恢复到原路径，或重新导入包含这些图片的旧导出包。
 
@@ -49,6 +51,7 @@ Chatilus 读取会话消息和可用的标题、工作目录等元数据，合�
 打开已导入的对话即可查看图表和公式，无需重新导入。
 
 - **Mermaid**：标记为 `mermaid` 的代码块会显示为图表。点击代码块标题可展开源码，也可以直接复制代码。图表无法显示时，源码会自动展开。
+- **SVG**：Claude 导入的 `svg` 代码块会显示为图像。无法显示时，源码会自动展开。已导入的 Claude 对话需要重新导入后才会出现这些图像。
 - **数学公式**：KaTeX 支持行内公式 `\( ... \)`、`$ ... $` 和独立公式 `\[ ... \]`、`$$ ... $$`。无法解析的公式保留原文，代码块中的公式保持原样。
 
 ### 快捷键

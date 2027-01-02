@@ -1,4 +1,5 @@
 pub mod chatgpt;
+pub mod claude;
 pub mod codex;
 pub mod copilot;
 pub mod cursor;
@@ -13,6 +14,7 @@ mod import_guide_enrich;
 mod registry;
 
 pub use chatgpt::{ChatGptImporter, ChatGptV1Importer};
+pub use claude::ClaudeImporter;
 pub use codex::CodexImporter;
 pub use copilot::CopilotImporter;
 pub use cursor::CursorImporter;

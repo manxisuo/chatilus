@@ -13,7 +13,8 @@
 - **ChatGPT Project 名称**：若导出包中无 `projects.json`（Manifest V1 等旧格式），Project 会显示为「未命名 · …后缀」。
 - **会话级时间戳**：部分 ChatGPT 导出会把 `update_time` 批量刷成导出日；Chatilus 会尝试从消息时间推导，但极个别异常时间戳可能仍需手动核对。
 - **重复导入**：同一来源重复导入会更新已有对话并去重，不会无限复制；但若导出包本身结构变化，行为请以导入报告为准。
-- **实验性数据源**（Codex、Copilot、Grok、DeepSeek、MiniMax Code 等）：格式可能随平台更新变化，导入失败时请通过 Issues 反馈（勿粘贴聊天正文）。
+- **实验性数据源**（Claude、Codex、Copilot、Grok、DeepSeek、MiniMax Code 等）：格式可能随平台更新变化，导入失败时请通过 Issues 反馈（勿粘贴聊天正文）。
+- **Claude 导出**：当前导入对话正文、可见思考和附件文件名。项目、记忆、artifacts 与用量记录不会单独入库；官方导出通常不含附件原文件。导出正文里的工具占位块会去掉；`visualize` 或 `create_file` 中的 SVG 会提取为可预览图像。已导入的 Claude 对话需要重新导入后才会更新；再次导入会按完整快照替换该来源会话中的旧消息。
 
 ## 数据与升级
 

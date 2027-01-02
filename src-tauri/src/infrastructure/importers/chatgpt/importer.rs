@@ -1,5 +1,6 @@
 use crate::error::AppResult;
 use super::{find_conversation_files, format::is_manifest_v1_export, import_export::import_chatgpt_export_dir};
+use crate::infrastructure::importers::claude::is_claude_export;
 use crate::domain::models::DataSource;
 use crate::domain::ports::{
     ImportDetectResult, ImportGuide, ImportInput, ImportMethodGuide, ImportOptions, ImportPackage,
@@ -79,7 +80,7 @@ impl Importer for ChatGptImporter {
                 display_name: self.display_name().to_string(),
             });
         }
-        let matched = find_conversation_files(&input.path).is_ok();
+        let matched = find_conversation_files(&input.path).is_ok() && !is_claude_export(&input.path);
         Ok(ImportDetectResult {
             matched,
             importer_id: self.id().to_string(),

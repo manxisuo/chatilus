@@ -88,6 +88,47 @@ use crate::domain::ports::ConversationRepository;
     }
 
     #[test]
+    fn claude_reimport_drops_messages_missing_from_snapshot() {
+        let path = std::env::temp_dir().join(format!(
+            "chatlens-claude-replace-test-{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
+        let _ = std::fs::remove_file(&path);
+
+        let mut db = Database::open(&path).expect("open db");
+        ConversationRepository::save_many(
+            &mut db,
+            &[sample_conversation(&["m1", "m2"])],
+            "/claude-a",
+            DataSource::Claude,
+            0,
+        )
+        .expect("first import");
+
+        ConversationRepository::save_many(
+            &mut db,
+            &[sample_conversation(&["m2"])],
+            "/claude-b",
+            DataSource::Claude,
+            0,
+        )
+        .expect("second import");
+
+        let message_count: i64 = db
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM messages WHERE conversation_id = 'claude::conv-1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count messages");
+        assert_eq!(message_count, 1);
+    }
+
+    #[test]
     fn merge_import_preserves_existing_attachments_when_incoming_is_empty() {
         let path = std::env::temp_dir().join(format!(
             "chatlens-attachment-merge-test-{}.db",

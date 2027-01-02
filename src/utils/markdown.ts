@@ -23,12 +23,19 @@ for (const rule of ["fence", "code_block"]) {
   md.renderer.rules[rule] = (tokens, idx, options, env, self) => {
     const lang = md.utils.escapeHtml(tokens[idx].info.trim().split(/\s+/)[0] || "code");
     const copy = md.utils.escapeHtml(env.copyCode);
-    const diagram = rule === "fence" && lang.toLowerCase() === "mermaid";
-    const rendered = diagram
+    const language = lang.toLowerCase();
+    const diagram = rule === "fence" && language === "mermaid";
+    const svg = rule === "fence" && language === "svg";
+    const previewable = diagram || svg;
+    const rendered = previewable
       ? `<pre><code>${md.utils.escapeHtml(tokens[idx].content)}</code></pre>`
       : original(tokens, idx, options, env, self);
-    const preview = diagram ? '<div class="mermaid-preview"></div>' : "";
-    return `<div class="code-block"><details${diagram ? "" : " open"}><summary class="code-actions">${lang}</summary>${rendered}</details><button type="button" class="code-actions copy-code">${copy}</button>${preview}</div>`;
+    const preview = diagram
+      ? '<div class="mermaid-preview"></div>'
+      : svg
+        ? '<div class="svg-preview"></div>'
+        : "";
+    return `<div class="code-block"><details${previewable ? "" : " open"}><summary class="code-actions">${lang}</summary>${rendered}</details><button type="button" class="code-actions copy-code">${copy}</button>${preview}</div>`;
   };
 }
 

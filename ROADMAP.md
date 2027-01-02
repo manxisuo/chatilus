@@ -66,7 +66,7 @@ v0.5 **Timeline**、收藏消息列表、图库 **assets 物化**、Search++ **b
 - [x] `ImporterRegistry`：自动 `detect` / 选择 Importer（PR4a）
 - [x] Cursor 本地 `state.vscdb` 导入（PR4b）
 - [x] Codex 本地 `~/.codex`（`state_*.sqlite` + `sessions/**/*.jsonl`）
-- [ ] Claude 导出格式（按需新增 Importer，PR4c+，有样本再做）
+- [x] Claude 导出格式（按需新增 Importer，PR4c+，有样本再做）
 - [x] Gemini Google Takeout（`My Activity / Gemini Apps` HTML 活动记录）
 
 ### 多源 UI（PR4d，与 Importer 同属 v0.4）
@@ -193,7 +193,7 @@ EXPLAIN 抽检（本机）：`idx_messages_conversation`、`idx_conversation_tag
 - [ ] 向量检索 / Hybrid Search：新 `SearchEngine` 实现，不替代 FTS5
 - [ ] 本地知识库 / RAG：Organize 层稳定后再评估
 - [ ] `Indexer` 编排层：FTS、缩略图、Embedding、摘要等导入后重建
-- [ ] Claude 等 Importer（有样本再做）
+- [x] Claude 等 Importer（有样本再做）
 - [ ] 插件化 Importer、多端同步：仅本地闭环成熟后考虑
 
 ---
@@ -509,7 +509,7 @@ AI 能力（总结、打标签、嵌入）拟放在 **`application/ai/`**，不�
 |----|------|------|
 | PR4a | `ImporterRegistry` + 去硬编码 | ✅ |
 | PR4b | Cursor Importer | ✅ |
-| PR4c | Claude / Gemini 等（有样本再做） | Gemini ✅ / Claude 待定 |
+| PR4c | Claude / Gemini 等（有样本再做） | Gemini ✅ / Claude ✅ |
 | PR4d | 多源 UI：Sources 导航、列表徽标、搜索来源、按源筛选 | ✅ |
 | PR5 | schema v5 性能索引（来源 / 标签 / Timeline 预埋 / 导入唯一键） | ✅ |
 | PR5+ | schema v6 `assets` 物化（图库 / Timeline 图片性能） | ✅ |

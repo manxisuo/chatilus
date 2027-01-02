@@ -17,6 +17,7 @@ export default {
     failed: "Copy failed. Select the text and copy it manually.",
     code: "Copy code",
     diagramError: "Could not display the Mermaid diagram. Source expanded.",
+    svgError: "Could not display the SVG image. Source expanded.",
     fold: "Collapse code",
     expand: "Expand code",
     details: "Chat details",

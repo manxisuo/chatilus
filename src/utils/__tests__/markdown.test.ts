@@ -20,6 +20,13 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("`inline`")).not.toContain("copy-code");
   });
 
+  it("keeps escaped SVG source available for preview", () => {
+    const html = renderMarkdown("```svg\n<svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>\n```");
+    expect(html).toContain('<div class="svg-preview"></div>');
+    expect(html).toContain("<details>");
+    expect(html).toContain("&lt;svg viewBox=&quot;0 0 10 10&quot;&gt;");
+  });
+
   it("escapes code labels and injected markup", () => {
     const html = renderMarkdown("```<img>\n<script>\n```", "<svg>");
     expect(html).not.toMatch(/<(img|script|svg)>/);

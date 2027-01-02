@@ -1,0 +1,75 @@
+[
+  {
+    "uuid": "conv-claude-fixture-1",
+    "name": "Fixture chat",
+    "summary": "",
+    "created_at": "2026-07-09T06:13:35.000000+00:00",
+    "updated_at": "2026-07-09T06:13:38.000000+00:00",
+    "account": { "uuid": "account-fixture" },
+    "chat_messages": [
+      {
+        "uuid": "msg-claude-1",
+        "text": "Please review this note.",
+        "content": [
+          {
+            "type": "text",
+            "text": "Please review this note.",
+            "citations": [],
+            "start_timestamp": "2026-07-09T06:13:35.000000+00:00",
+            "stop_timestamp": "2026-07-09T06:13:35.000000+00:00",
+            "flags": null
+          }
+        ],
+        "sender": "human",
+        "created_at": "2026-07-09T06:13:35.000000+00:00",
+        "updated_at": "2026-07-09T06:13:35.000000+00:00",
+        "attachments": [],
+        "files": [
+          {
+            "file_uuid": "file-claude-1",
+            "file_name": "notes.md"
+          }
+        ],
+        "parent_message_uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      {
+        "uuid": "msg-claude-2",
+        "text": "Hello from Claude\n\n```\nThis block is not supported on your current device yet.\n```",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "Visible thought",
+            "summaries": [],
+            "hidden": false,
+            "thinking_hidden": false,
+            "start_timestamp": "2026-07-09T06:13:37.000000+00:00",
+            "stop_timestamp": "2026-07-09T06:13:37.000000+00:00",
+            "flags": null
+          },
+          {
+            "type": "text",
+            "text": "Hello from Claude",
+            "citations": [],
+            "start_timestamp": "2026-07-09T06:13:38.000000+00:00",
+            "stop_timestamp": "2026-07-09T06:13:38.000000+00:00",
+            "flags": null
+          },
+          {
+            "type": "tool_use",
+            "name": "visualize:show_widget",
+            "input": {
+              "title": "fixture_svg",
+              "widget_code": "<svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\" fill=\"#c4684f\"/><script>alert(1)</script></svg>"
+            }
+          }
+        ],
+        "sender": "assistant",
+        "created_at": "2026-07-09T06:13:38.000000+00:00",
+        "updated_at": "2026-07-09T06:13:38.000000+00:00",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "msg-claude-1"
+      }
+    ]
+  }
+]

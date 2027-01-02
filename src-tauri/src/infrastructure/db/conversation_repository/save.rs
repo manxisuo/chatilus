@@ -225,6 +225,12 @@ fn merge_messages(
         touched += 1;
     }
 
+    // Claude official exports are full snapshots. Drop messages that disappeared
+    // after the importer stopped keeping tool-only placeholder turns.
+    if conversation_source == "claude" {
+        remove_missing_messages(tx, storage_id, conversation)?;
+    }
+
     reorder_conversation_messages(tx, storage_id)?;
     refresh_conversation_message_count(tx, storage_id)?;
     refresh_conversation_times_from_messages(tx, storage_id)?;
@@ -243,6 +249,36 @@ fn merge_messages(
     )?;
 
     Ok(touched)
+}
+
+fn remove_missing_messages(
+    tx: &Transaction<'_>,
+    storage_id: &str,
+    conversation: &ImportedConversation,
+) -> AppResult<()> {
+    let keep = conversation
+        .messages
+        .iter()
+        .map(|message| message_storage_id(storage_id, &message.id))
+        .collect::<std::collections::HashSet<_>>();
+    let mut stmt = tx
+        .prepare("SELECT id FROM messages WHERE conversation_id = ?1")
+        .map_err(|e| AppError::Msg(format!("读取会话消息失败: {e}")))?;
+    let existing = stmt
+        .query_map(params![storage_id], |row| row.get::<_, String>(0))
+        .map_err(|e| AppError::Msg(format!("读取会话消息失败: {e}")))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| AppError::Msg(format!("读取会话消息失败: {e}")))?;
+    drop(stmt);
+
+    for message_id in existing {
+        if keep.contains(&message_id) {
+            continue;
+        }
+        tx.execute("DELETE FROM messages WHERE id = ?1", params![message_id])
+            .map_err(|e| AppError::Msg(format!("删除过期消息失败: {e}")))?;
+    }
+    Ok(())
 }
 
 fn read_message_attachments(

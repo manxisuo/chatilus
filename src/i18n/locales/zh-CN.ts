@@ -17,6 +17,7 @@ export default {
     failed: "复制失败，请手动选择文字复制",
     code: "复制代码",
     diagramError: "无法显示 Mermaid 图表，已展开源码。",
+    svgError: "无法显示 SVG 图像，已展开源码。",
     fold: "折叠代码",
     expand: "展开代码",
     details: "对话侧栏",

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 新增
+
+- Claude 官方导出导入器（支持下载目录中的多个 ZIP，或解压后的 `conversations.json`）
+- Claude 对话中的 SVG 图像：从 `visualize:show_widget` 和 `create_file` 提取并在消息中预览
+- Claude 导入改为读取结构化消息，去掉导出里的 “This block is not supported on your current device yet.” 占位块
+- Claude 再次导入会按完整快照替换旧消息，避免留下过期占位块
+
 ## [0.2.2] - 2027-01-02
 
 ### 新增
