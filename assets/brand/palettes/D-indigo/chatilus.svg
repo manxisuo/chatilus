@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <title>Chatilus</title>
+  <defs>
+    <linearGradient id="sea" x2=".65" y2="1">
+      <stop stop-color="#382970"/>
+      <stop offset=".6" stop-color="#20194b"/>
+      <stop offset="1" stop-color="#14102e"/>
+    </linearGradient>
+    <linearGradient id="shell" gradientUnits="userSpaceOnUse" x1="24" y1="15" x2="68" y2="85">
+      <stop stop-color="#e5d6ff"/>
+      <stop offset=".5" stop-color="#af91ff"/>
+      <stop offset="1" stop-color="#8073ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="98" height="98" rx="23" fill="url(#sea)"/>
+  <g fill="none" stroke="url(#shell)" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="5.8" d="M81 61a34 34 0 1 0-13 16l16 4Z"/>
+    <path stroke-width="5.8" d="M81 61C69 79 33 75 31 53C29 29 63 25 66 45C69 62 46 64 46 50Q46 44 52 44"/>
+    <path stroke-width="4" d="M31 53 15 48M36 38 29 22M51 32 55 16M64 39 79 33M66 51 82 56"/>
+  </g>
+</svg>
