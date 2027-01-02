@@ -6,6 +6,7 @@ import { sourceLabel } from "../utils/dataSource";
 import { User, Search, CopyDocument, ArrowUp, ArrowDown, Top, Bottom, Close, Star, StarFilled, Download, Tickets, PriceTag } from "@element-plus/icons-vue";
 import { useConversationFind } from "../composables/useConversationFind";
 import { useReadingPosition } from "../composables/useReadingPosition";
+import { adjacentQuestionId, owningQuestionId } from "../utils/readingPosition";
 import { useI18n } from "vue-i18n";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { readImageDataUrl } from "../api";
@@ -73,7 +74,7 @@ watch(locale, () => { if (finding.value) refresh(); }, { flush: "post" });
 function jumpTo(id: string, path?: string) {
   closeFind();
   stopRestore();
-  const questionId = questionIdFor(id);
+  const questionId = owningQuestionId(renderedMessages.value, id);
   if (questionId) holdQuestion(questionId);
   localTarget.value = { id, path };
 }
@@ -88,12 +89,8 @@ function move(direction: number) {
     if (ids.length) holdQuestion(direction > 0 ? ids[ids.length - 1] : ids[0]);
     return;
   }
-  if (!ids.length) return;
-  let index = ids.indexOf(props.currentQuestion);
-  if (index < 0) index = direction > 0 ? -1 : 0;
-  const next = index + direction;
-  if (next < 0 || next >= ids.length) return;
-  jumpTo(ids[next]);
+  const next = adjacentQuestionId(ids, props.currentQuestion, direction);
+  if (next) jumpTo(next);
 }
 
 async function copyText(text: string) {
@@ -137,15 +134,6 @@ function cancelMessageJump() {
   stopRestore();
   scrollSession++;
   stopScrollWatch();
-}
-
-function questionIdFor(messageId: string) {
-  const messages = renderedMessages.value;
-  const index = messages.findIndex(message => message.id === messageId);
-  for (let i = index; i >= 0; i--) {
-    if (messages[i].role === "user") return messages[i].id;
-  }
-  return "";
 }
 
 onUnmounted(cancelMessageJump);

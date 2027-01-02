@@ -1,4 +1,5 @@
 import { nextTick, onBeforeUnmount, onMounted, watch, type Ref } from "vue";
+import { pickCurrentQuestion, READING_LINE_OFFSET } from "../utils/readingPosition";
 
 interface Position {
   conversation: string;
@@ -15,26 +16,6 @@ function readPositions(): Position[] {
   } catch {
     return [];
   }
-}
-
-export function pickCurrentQuestion(
-  questions: { id: string; top: number; bottom: number }[],
-  viewTop: number,
-  viewBottom: number,
-  atBottom: boolean,
-): string {
-  if (!questions.length) return "";
-  const readingLine = viewTop + 12;
-  let current = questions[0].id;
-  for (const question of questions) {
-    if (question.top <= readingLine) current = question.id;
-    else break;
-  }
-  if (!atBottom) return current;
-  for (const question of questions) {
-    if (question.bottom > viewTop && question.top < viewBottom) current = question.id;
-  }
-  return current;
 }
 
 // 仅保留最近 100 个会话的定位信息，不写入消息正文。
@@ -77,7 +58,7 @@ export function useReadingPosition(
     let low = 0, high = articles.length - 1;
     while (low < high) {
       const mid = (low + high) >> 1;
-      if (articles[mid].getBoundingClientRect().bottom <= top + 12) low = mid + 1;
+      if (articles[mid].getBoundingClientRect().bottom <= top + READING_LINE_OFFSET) low = mid + 1;
       else high = mid;
     }
     const anchor = articles[low];
